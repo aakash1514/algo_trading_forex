@@ -412,6 +412,17 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
     after a step (previous clock, new clock]; never filtered in the browser, so a future event or its actual never
     reaches it. `barTime` from `historicalBucketSql`. `covered` = some event exists at or before the clock. The
     replay writer role reads `economic_events` (migration ReplayCalendarRead).
+  - **Indicators** (branch `replay-indicators`, plan `docs/plans/replay-indicators.md`): SMA, EMA, Bollinger Bands
+    (over the candles), RSI, MACD, ATR, Stochastic (a pane each). **No VWAP**: the history has no traded volume
+    (BACKLOG 16). Settings are saved per session in `replay_session_indicators` (one jsonb list + version, ON DELETE
+    CASCADE, in `REPLAY_SESSION_CHILD_TABLES`), `GET`/`PUT /sessions/:id/indicators`, owner-scoped (404), any
+    status (ENDED too), validated by `@forexedge/common/replay-indicators` (pure, no imports; the frontend's dialogs
+    and pre-save check use the same file: whitelisted types, exact keys, periods 1-500, max 20), stale version 409.
+    Values are computed in the browser only from the bars the chart has (`lib/indicators`: integer points; `batch.ts`
+    on a state, `stream.ts` commit/preview per bar event; never in Redux) on bid candles and the chart's timeframe;
+    blank during warm-up. Tests: incremental == batch bit for bit, prefix invariance (no look-ahead), hand values
+    and `technicalindicators@3.1.0` (devDependency, specs only) on recorded real bars. A new indicator needs all
+    four, and its definition written in its spec.
   - **Closed trades and statistics** (`session/trades.service.ts`): `GET /sessions/:id/trades` keyset on
     (exit_time DESC, id DESC), 20 a page, opaque cursor; `GET /sessions/:id/stats` from every CLOSED trade (BigInt
     cents, ratios half away from zero, drawdown on the closed-trade balance). Both owner-scoped in the query (404).
@@ -514,6 +525,8 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
 - **Replay sessions ("My replays") are done** (2026-11-24) on branch `replay-sessions`, stacked on
   `replay-improvements` (PR #20; neither merged): several sessions per user, one playing, list/rename/delete,
   read-only ended sessions, every command named by its session. Plan: `docs/plans/replay-sessions.md`.
+- **Replay indicators are done** (2026-11-27) on branch `replay-indicators`, stacked on `replay-sessions` (not
+  merged): built-in indicators on the replay chart, saved per session. Plan: `docs/plans/replay-indicators.md`.
 - **Step 7 phase 1 (deploy readiness) is done** (2026-11-10) on branch `step-7-deploy-readiness` (not merged):
   health endpoints, token expiry on sockets, pinned JWT claims, live feed dot, closed registration + demo users,
   research quota, same-origin frontend, S3 results with the instance role, images, prod compose, Caddy, history

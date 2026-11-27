@@ -7,6 +7,8 @@ says when.
 
 Done on branch `replay-improvements`: keyboard shortcuts (2026-11-20, was item 1); calendar events on the replay
 chart, paged closed-trade history and replay statistics (2026-11-23, were items 2-4; plans in `docs/plans/`).
+Done on branch `replay-indicators` (2026-11-27): built-in indicators on the replay chart (SMA, EMA, Bollinger
+Bands, RSI, MACD, ATR, Stochastic; saved per session; `docs/plans/replay-indicators.md`). VWAP is item 16.
 Done on branch `replay-sessions` (2026-11-24): "My replays" (several sessions per user, one playing, titles,
 switching, read-only ended sessions; `docs/plans/replay-sessions.md`). **Resolved: ended sessions are kept
 forever** — on purpose (their trades and statistics stay reviewable); the user can now delete an ENDED session with
@@ -26,6 +28,14 @@ its trades.
     language evaluated over the replay's bars up to the clock only (never a later bar), with its own parser and
     interpreter: no `eval`, `Function` or dynamic imports, bounded loops and time. Indicator rows would belong to a
     session and be deleted with it (`REPLAY_SESSION_CHILD_TABLES`).
+16. **VWAP needs a licensed source of real traded volume; Dukascopy bid/ask volume is SWFX liquidity, not traded
+    volume.** (Owner decision 2026-11-27, `docs/plans/replay-indicators.md`.) The history's `bid_volume`/`ask_volume`
+    are Dukascopy's `IBar.getVolume()`: the liquidity available on its SWFX venue, not what traded, and spot FX has
+    no consolidated traded volume. No tick counts are stored either. VWAP stays out of the indicator picker and the
+    validator's whitelist until such a source exists.
+17. **Another timing-sensitive DB test under parallel load:** `apps/replay-service/src/guarantees/no-future-data.db.spec.ts`
+    counted 5 `bar` events where it expects >= 6 once, with every DB suite running on 2 workers (2026-11-27); it
+    passes alone. Same cause and fix family as item 15.
 15. **Flaky under parallel load: `apps/replay-service/src/guarantees/lifecycle.db.spec.ts`, "an expiring token
     without a reauth: authExpired, disconnected, a playing replay paused as DISCONNECT".** It signs a token that
     expires in 2-3 s, then creates, connects, sets the speed, plays and waits for one bar. With every DB suite running

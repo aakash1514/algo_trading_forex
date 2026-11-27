@@ -197,3 +197,15 @@ generated.
 
 At the end: `npx nx affected -t lint typecheck test build --parallel=2 --base=origin/replay-sessions`, the planted
 fault table, a short report and the browser checklist. No Docker `down -v` or prune.
+
+## 7. As built (2026-11-27): differences from the text above
+
+- **No TypeORM entity** for `replay_session_indicators`: `ReplayIndicatorsService` uses raw, owner-scoped SQL
+  (a save is one conditional statement: `INSERT ... ON CONFLICT DO NOTHING` from version 0, else
+  `UPDATE ... WHERE version = $v`; no row back = 409, also for two first saves at once).
+- **One legend**, at the chart's top left, for every indicator (pane ones marked "· pane"), instead of one per
+  pane: lightweight-charts has no event for a pane being resized, so per-pane legends could drift off their pane.
+- **Indicator fixtures** are recorded by their own recorder (`tools/replay-verify/src/record-indicator-fixtures.ts`)
+  into `components/replay/indicators/__fixtures__` (own manifest), so the existing replay fixtures were not
+  re-recorded.
+- The settings form has `noValidate`: the shared validator words every error, not the browser's tooltip.
