@@ -6,10 +6,14 @@ import type {
   CandlestickData, IChartApi, ISeriesApi, ISeriesMarkersPluginApi, MouseEventParams, Time, UTCTimestamp,
 } from 'lightweight-charts';
 import { useAppSelector } from '../../store';
+import { useReplayIndicators } from '../../hooks/useReplayIndicators';
+import type { Values } from '../../lib/indicators/stream';
 import { selectReplayCalendarEvents } from '../../store/slices/replay.slice';
 import { CANDLE_OPTIONS, CHART_OPTIONS } from '../charts/chart-options';
 import type { CalendarEvent, ReplayBar } from '../../types/replay.types';
 import { calendarMarkers, CalendarHoverCard, ReplayCalendarBar, shownCalendarEvents } from './ReplayCalendar';
+import { ChartIndicators } from './indicators/chart-indicators';
+import { IndicatorLegend, IndicatorPicker } from './indicators/ReplayIndicators';
 
 // Bars shown when a state loads; the rest of the 500 are a scroll to the left away
 const VISIBLE_BARS = 150;
@@ -33,6 +37,9 @@ export function toReplayCandle(bar: ReplayBar): CandlestickData<UTCTimestamp> {
 //   place (the partial bar grows); a later start time adds a candle
 // Calendar events the clock has reached (the server sends no later one) are markers on
 // the bar that holds them; hovering that bar shows their card.
+// Indicators (ChartIndicators) follow the candles at the same two moments: right after
+// setData they load from the same bars, right after update they take the same bar. Their
+// settings come from the server (useReplayIndicators), their values never enter Redux.
 export function ReplayChart() {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -47,12 +54,16 @@ export function ReplayChart() {
   const shown = useMemo(() => shownCalendarEvents(calendar, showMedium), [calendar, showMedium]);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const [hover, setHover] = useState<{ events: CalendarEvent[]; x: number; y: number } | null>(null);
+  const sessionId = useAppSelector((s) => s.replay.session?.id ?? null);
+  const indicatorState = useReplayIndicators(sessionId);
+  const indicatorsRef = useRef<ChartIndicators | null>(null);
+  const [latestValues, setLatestValues] = useState<Map<string, Values>>(new Map());
   // read by the crosshair handler, which is subscribed once
   const shownRef = useRef(shown);
   shownRef.current = shown;
   // read by the reload effect, which must run on a new state only, not on every bar
-  const latest = useRef({ bars, currentBar });
-  latest.current = { bars, currentBar };
+  const latest = useRef({ bars, currentBar, priceDecimals });
+  latest.current = { bars, currentBar, priceDecimals };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -65,6 +76,7 @@ export function ReplayChart() {
     chartRef.current = chart;
     seriesRef.current = series;
     markersRef.current = createSeriesMarkers(series, []);
+    indicatorsRef.current = new ChartIndicators(chart, setLatestValues);
     const onCrosshair = (param: MouseEventParams<Time>) => {
       const here = param.time === undefined || !param.point ? []
         : shownRef.current.filter((e) => Date.parse(e.barTime) / 1000 === param.time);
@@ -81,6 +93,8 @@ export function ReplayChart() {
       ro.disconnect();
       chart.unsubscribeCrosshairMove(onCrosshair);
       markersRef.current = null;
+      indicatorsRef.current?.dispose();
+      indicatorsRef.current = null;
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -98,17 +112,26 @@ export function ReplayChart() {
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
-    const { bars: history, currentBar: current } = latest.current;
-    const data = (current ? [...history, current] : history).map(toReplayCandle);
+    const { bars: history, currentBar: current, priceDecimals: decimals } = latest.current;
+    const all = current ? [...history, current] : history;
+    const data = all.map(toReplayCandle);
     series.setData(data);
+    indicatorsRef.current?.load(all, decimals);
     if (data.length > 0) {
       chartRef.current?.timeScale().setVisibleLogicalRange({ from: data.length - VISIBLE_BARS, to: data.length + 5 });
     }
   }, [stateVersion]);
 
   useEffect(() => {
-    if (currentBar) seriesRef.current?.update(toReplayCandle(currentBar));
+    if (!currentBar) return;
+    seriesRef.current?.update(toReplayCandle(currentBar));
+    indicatorsRef.current?.update(currentBar);
   }, [currentBar]);
+
+  // The saved list changed (or another session's arrived): only what changed is redrawn
+  useEffect(() => {
+    indicatorsRef.current?.setConfigs(indicatorState.indicators);
+  }, [indicatorState.indicators]);
 
   // After the bars (declared later): a new state's markers land on its new bars
   useEffect(() => {
@@ -117,11 +140,17 @@ export function ReplayChart() {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <ReplayCalendarBar covered={covered} shown={shown.length} showMedium={showMedium}
-        onToggleMedium={() => setShowMedium((v) => !v)} />
+      <div className="flex items-center border-b border-terminal-border shrink-0">
+        <div className="flex-1 min-w-0 [&>div]:border-b-0">
+          <ReplayCalendarBar covered={covered} shown={shown.length} showMedium={showMedium}
+            onToggleMedium={() => setShowMedium((v) => !v)} />
+        </div>
+        <div className="px-3"><IndicatorPicker state={indicatorState} /></div>
+      </div>
       {/* the hover card is placed in the chart pane's own coordinates */}
       <div className="relative flex-1 min-h-0 flex">
         <div ref={containerRef} data-testid="replay-chart" className="flex-1 min-h-0" />
+        <IndicatorLegend state={indicatorState} latest={latestValues} priceDecimals={priceDecimals} />
         {hover && <CalendarHoverCard events={hover.events} x={hover.x} y={hover.y} />}
       </div>
     </div>

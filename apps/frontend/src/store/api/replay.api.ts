@@ -1,3 +1,4 @@
+import type { IndicatorsDocument } from '@forexedge/common/replay-indicators';
 import { baseApi } from './base.api';
 import { API_BASE } from '../../lib/constants';
 import type {
@@ -65,6 +66,25 @@ export const replayApi = baseApi.injectEndpoints({
     getReplayStats: build.query<ReplayStats, { sessionId: string; closedKey: string }>({
       query: ({ sessionId }) => `${SESSIONS}/${encodeURIComponent(sessionId)}/stats`,
     }),
+    // The chart's saved indicators ({ version: 0, indicators: [] } when none); any status
+    getReplayIndicators: build.query<IndicatorsDocument, string>({
+      query: (sessionId) => `${SESSIONS}/${encodeURIComponent(sessionId)}/indicators`,
+    }),
+    // Replaces the whole list; body.version is the one it was edited from (409 when another
+    // tab saved since). The answer (the next version) replaces the cached list.
+    saveReplayIndicators: build.mutation<IndicatorsDocument, { sessionId: string; body: IndicatorsDocument }>({
+      query: ({ sessionId, body }) => ({
+        url: `${SESSIONS}/${encodeURIComponent(sessionId)}/indicators`, method: 'PUT', body,
+      }),
+      async onQueryStarted({ sessionId }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(replayApi.util.upsertQueryData('getReplayIndicators', sessionId, data));
+        } catch {
+          // the caller reports the error (and reloads the list after a 409)
+        }
+      },
+    }),
   }),
 });
 
@@ -80,4 +100,6 @@ export const {
   useRenameReplaySessionMutation,
   useDeleteReplaySessionMutation,
   useOpenReplaySessionMutation,
+  useGetReplayIndicatorsQuery,
+  useSaveReplayIndicatorsMutation,
 } = replayApi;

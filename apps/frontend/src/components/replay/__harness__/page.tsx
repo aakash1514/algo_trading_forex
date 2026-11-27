@@ -20,7 +20,7 @@ export const raw = (name: string) => readFileSync(join(DIR, `${name}.json`));
 export const fixture = <T,>(name: string) => JSON.parse(raw(name).toString('utf8')) as T;
 export const STATE_PAUSED = fixture<ReplayState>('state-paused');
 
-type Route = { method: string; path: string; status: number; body: Buffer | string };
+export type Route = { method: string; path: string; status: number; body: Buffer | string };
 
 // The current test's socket, REST routes and the REST calls the page made
 export const page = {
@@ -45,6 +45,7 @@ export function setupReplayPage() {
     mockChart.update = [];
     mockChart.markers = [];
     mockChart.crosshair = null;
+    mockChart.indicators = [];
     page.routes = [];
     page.calls = [];
     store.dispatch(setCredentials({ accessToken: 'tok', user: { id: 'u1' } as never }));
@@ -69,11 +70,12 @@ export function renderPage() {
   return render(<Provider store={store}><ReplayClient /></Provider>);
 }
 
-// Creates a session from the start form and opens the replay screen on `state`
-export async function openScreen(state: unknown = STATE_PAUSED) {
+// Creates a session from the start form and opens the replay screen on `state`; `extra`
+// routes are served from the start (e.g. the session's indicators, read when it appears)
+export async function openScreen(state: unknown = STATE_PAUSED, ...extra: Route[]) {
   const socket = page.socket;
   socket.onConnect = () => socket.open(state);
-  serve(rest('POST', '', 'create-201', 201));
+  serve(rest('POST', '', 'create-201', 201), ...extra);
   const view = renderPage();
   socket.open(fixture('state-no-session'));
   fireEvent.change(screen.getByLabelText('Start date (UTC)'), { target: { value: '2022-03-01' } });
