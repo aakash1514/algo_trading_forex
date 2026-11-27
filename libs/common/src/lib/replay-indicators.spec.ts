@@ -112,8 +112,10 @@ describe('replay indicator settings', () => {
 
   it('refuses more than 20 indicators', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => defaultIndicator('EMA', ID(i)));
-    expect(validateIndicatorsRequest(body(many(MAX_INDICATORS))).ok).toBe(true);
-    expect(errorsOf(body(many(MAX_INDICATORS + 1)))).toEqual(['indicators: at most 20 per session']);
+    // literal 20 and 21 (the agreed limit), not MAX_INDICATORS: raising the constant must fail here
+    expect(MAX_INDICATORS).toBe(20);
+    expect(validateIndicatorsRequest(body(many(20))).ok).toBe(true);
+    expect(errorsOf(body(many(21)))).toEqual(['indicators: at most 20 per session']);
   });
 
   it('checks the envelope: version, ids, visible, unknown fields', () => {
