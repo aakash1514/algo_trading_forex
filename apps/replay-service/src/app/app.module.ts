@@ -15,6 +15,7 @@ import { ReplayEmitter } from '../playback/replay-emitter';
 import { ReplayGateway } from '../playback/replay.gateway';
 import { ReplayStateService } from '../playback/replay-state.service';
 import { ReplaySessionController } from '../session/session.controller';
+import { ReplayIndicatorsService } from '../session/indicators.service';
 import { ReplaySessionService } from '../session/session.service';
 import { ReplayTradesService } from '../session/trades.service';
 import { replayDbCredentials } from './replay-db.config';
@@ -53,6 +54,7 @@ import { replayDbCredentials } from './replay-db.config';
   providers: [
     ReplaySessionService, PairContextService, SessionLock,
     PlaybackService, ReplayStateService, ReplayEmitter, ReplayGateway, ReplayOrderService, ReplayTradesService,
+    ReplayIndicatorsService,
   ],
 })
 export class AppModule {}
