@@ -33,9 +33,14 @@ its trades.
     are Dukascopy's `IBar.getVolume()`: the liquidity available on its SWFX venue, not what traded, and spot FX has
     no consolidated traded volume. No tick counts are stored either. VWAP stays out of the indicator picker and the
     validator's whitelist until such a source exists.
-17. **Another timing-sensitive DB test under parallel load:** `apps/replay-service/src/guarantees/no-future-data.db.spec.ts`
-    counted 5 `bar` events where it expects >= 6 once, with every DB suite running on 2 workers (2026-11-27); it
-    passes alone. Same cause and fix family as item 15.
+17. **Fixed (2026-11-29): `apps/replay-service/src/guarantees/no-future-data.db.spec.ts` counted too few bars
+    under parallel load.** Cause: the test's own driver, not the data. It played at 500 ms per bar for a fixed
+    `sleep(2_300)`; each bar is a DB transaction, so with every DB suite running on 2 workers only one bar played
+    in that window (5 `bar` events in total instead of >= 6, seen once on 2026-11-27). The three no-look-ahead
+    checks in the same file (no market time after the clock, current bars equal their M1 rebuild, history bars
+    equal their aggregate rows) passed on the very same events. Suites share no data (each has its own temporary
+    login and users), and the test signs a 15-minute token, so no expiry either. Fix: play waits for 3 `bar` events
+    (30 s deadline) instead of a fixed sleep.
 15. **Flaky under parallel load: `apps/replay-service/src/guarantees/lifecycle.db.spec.ts`, "an expiring token
     without a reauth: authExpired, disconnected, a playing replay paused as DISCONNECT".** It signs a token that
     expires in 2-3 s, then creates, connects, sets the speed, plays and waits for one bar. With every DB suite running
