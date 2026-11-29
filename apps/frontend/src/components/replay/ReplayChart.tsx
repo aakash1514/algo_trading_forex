@@ -14,6 +14,9 @@ import type { CalendarEvent, ReplayBar } from '../../types/replay.types';
 import { calendarMarkers, CalendarHoverCard, ReplayCalendarBar, shownCalendarEvents } from './ReplayCalendar';
 import { ChartIndicators } from './indicators/chart-indicators';
 import { IndicatorLegend, IndicatorPicker } from './indicators/ReplayIndicators';
+import { useReplayDrawings } from '../../hooks/useReplayDrawings';
+import { ChartDrawings } from './drawings/chart-drawings';
+import { DrawingToolbar, NoteEditor, useDrawingTools, useReplayChartLinks } from './drawings/ReplayDrawings';
 
 // Bars shown when a state loads; the rest of the 500 are a scroll to the left away
 const VISIBLE_BARS = 150;
@@ -40,6 +43,8 @@ export function toReplayCandle(bar: ReplayBar): CandlestickData<UTCTimestamp> {
 // Indicators (ChartIndicators) follow the candles at the same two moments: right after
 // setData they load from the same bars, right after update they take the same bar. Their
 // settings come from the server (useReplayIndicators), their values never enter Redux.
+// Drawings (ChartDrawings, a series primitive) take the same bars at the same moments, so
+// their anchors convert on the bars drawn; the list comes from the server (useReplayDrawings).
 export function ReplayChart() {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -58,12 +63,20 @@ export function ReplayChart() {
   const indicatorState = useReplayIndicators(sessionId);
   const indicatorsRef = useRef<ChartIndicators | null>(null);
   const [latestValues, setLatestValues] = useState<Map<string, Values>>(new Map());
+  const timeframe = useAppSelector((s) => s.replay.session?.timeframe ?? '1m');
+  const drawingsRef = useRef<ChartDrawings | null>(null);
+  const drawingStore = useReplayDrawings(sessionId);
+  const links = useReplayChartLinks();
+  const localBusy = useRef(false);
+  const tools = useDrawingTools({
+    containerRef, chartRef, drawingsRef, store: drawingStore, busyRef: links?.drawingBusy ?? localBusy, lots: 0.1,
+  });
   // read by the crosshair handler, which is subscribed once
   const shownRef = useRef(shown);
   shownRef.current = shown;
   // read by the reload effect, which must run on a new state only, not on every bar
-  const latest = useRef({ bars, currentBar, priceDecimals });
-  latest.current = { bars, currentBar, priceDecimals };
+  const latest = useRef({ bars, currentBar, priceDecimals, timeframe });
+  latest.current = { bars, currentBar, priceDecimals, timeframe };
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -77,6 +90,7 @@ export function ReplayChart() {
     seriesRef.current = series;
     markersRef.current = createSeriesMarkers(series, []);
     indicatorsRef.current = new ChartIndicators(chart, setLatestValues);
+    drawingsRef.current = new ChartDrawings(chart, series);
     const onCrosshair = (param: MouseEventParams<Time>) => {
       const here = param.time === undefined || !param.point ? []
         : shownRef.current.filter((e) => Date.parse(e.barTime) / 1000 === param.time);
@@ -95,6 +109,8 @@ export function ReplayChart() {
       markersRef.current = null;
       indicatorsRef.current?.dispose();
       indicatorsRef.current = null;
+      drawingsRef.current?.dispose();
+      drawingsRef.current = null;
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -112,11 +128,12 @@ export function ReplayChart() {
   useEffect(() => {
     const series = seriesRef.current;
     if (!series) return;
-    const { bars: history, currentBar: current, priceDecimals: decimals } = latest.current;
+    const { bars: history, currentBar: current, priceDecimals: decimals, timeframe: tf } = latest.current;
     const all = current ? [...history, current] : history;
     const data = all.map(toReplayCandle);
     series.setData(data);
     indicatorsRef.current?.load(all, decimals);
+    drawingsRef.current?.load(all, decimals, tf);
     if (data.length > 0) {
       chartRef.current?.timeScale().setVisibleLogicalRange({ from: data.length - VISIBLE_BARS, to: data.length + 5 });
     }
@@ -126,6 +143,7 @@ export function ReplayChart() {
     if (!currentBar) return;
     seriesRef.current?.update(toReplayCandle(currentBar));
     indicatorsRef.current?.update(currentBar);
+    drawingsRef.current?.update(currentBar);
   }, [currentBar]);
 
   // The saved list changed (or another session's arrived): only what changed is redrawn
@@ -148,10 +166,21 @@ export function ReplayChart() {
         <div className="px-3"><IndicatorPicker state={indicatorState} /></div>
       </div>
       {/* the hover card is placed in the chart pane's own coordinates */}
-      <div className="relative flex-1 min-h-0 flex">
-        <div ref={containerRef} data-testid="replay-chart" className="flex-1 min-h-0" />
-        <IndicatorLegend state={indicatorState} latest={latestValues} priceDecimals={priceDecimals} />
-        {hover && <CalendarHoverCard events={hover.events} x={hover.x} y={hover.y} />}
+      <div className="flex-1 min-h-0 flex">
+        <DrawingToolbar tools={tools} disabled={!drawingStore.loaded} />
+        <div className="relative flex-1 min-h-0 flex">
+          <div ref={containerRef} data-testid="replay-chart" className="flex-1 min-h-0"
+            style={{ cursor: tools.tool === 'select' ? undefined : 'crosshair' }} />
+          <IndicatorLegend state={indicatorState} latest={latestValues} priceDecimals={priceDecimals} />
+          {hover && <CalendarHoverCard events={hover.events} x={hover.x} y={hover.y} />}
+          <NoteEditor tools={tools} />
+          {tools.problem && (
+            <p role="alert" data-testid="replay-drawings-problem"
+              className="absolute left-2 bottom-8 z-10 rounded bg-terminal-surface border border-accent-red/40 px-2 py-1 text-[11px] text-accent-red">
+              {tools.problem}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

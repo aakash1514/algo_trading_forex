@@ -1,4 +1,6 @@
 import type { IndicatorsDocument } from '@forexedge/common/replay-indicators';
+import type { DrawingsDocument } from '@forexedge/common/replay-drawings';
+import type { ReplayContract } from '../../lib/drawings/position-math';
 import { baseApi } from './base.api';
 import { API_BASE } from '../../lib/constants';
 import type {
@@ -85,6 +87,22 @@ export const replayApi = baseApi.injectEndpoints({
         }
       },
     }),
+    // The chart's saved drawings ({ version: 0, drawings: [] } when none); any status
+    getReplayDrawings: build.query<DrawingsDocument, string>({
+      query: (sessionId) => `${SESSIONS}/${encodeURIComponent(sessionId)}/drawings`,
+    }),
+    // Replaces the whole list; body.version is the one it was edited from (409 when another
+    // tab saved since). useReplayDrawings puts the answer in the cache itself: it has
+    // already shown the edit (optimistic) and may have a newer one queued.
+    saveReplayDrawings: build.mutation<DrawingsDocument, { sessionId: string; body: DrawingsDocument }>({
+      query: ({ sessionId, body }) => ({
+        url: `${SESSIONS}/${encodeURIComponent(sessionId)}/drawings`, method: 'PUT', body,
+      }),
+    }),
+    // The pair's contract spec and replay's commission, for the position tool (read-only)
+    getReplayContract: build.query<ReplayContract, string>({
+      query: (sessionId) => `${SESSIONS}/${encodeURIComponent(sessionId)}/contract`,
+    }),
   }),
 });
 
@@ -102,4 +120,7 @@ export const {
   useOpenReplaySessionMutation,
   useGetReplayIndicatorsQuery,
   useSaveReplayIndicatorsMutation,
+  useGetReplayDrawingsQuery,
+  useSaveReplayDrawingsMutation,
+  useGetReplayContractQuery,
 } = replayApi;

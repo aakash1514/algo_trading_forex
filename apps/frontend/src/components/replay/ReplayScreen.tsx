@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useAppSelector } from '../../store';
 import type { ReplaySocket } from '../../hooks/useReplaySocket';
 import { useReplayActions } from '../../hooks/useReplayActions';
@@ -14,6 +14,7 @@ import { ReplayAccountStrip } from './ReplayAccountStrip';
 import { ReplayOrderPanel, type OrderPanelHandle } from './ReplayOrderPanel';
 import { ReplayPositions } from './ReplayPositions';
 import { ReplayShortcutsHelp } from './ReplayShortcutsHelp';
+import { ReplayChartLinksContext } from './drawings/ReplayDrawings';
 
 // The replay itself: a REPLAY badge and the replay clock next to the chart, so it can
 // never be taken for live prices; the playback controls and their status line below.
@@ -34,7 +35,10 @@ export function ReplayScreen({ socket, onBack, onReopen }: {
   const [helpOpen, setHelpOpen] = useState(false);
   const toggleHelp = useCallback(() => setHelpOpen((open) => !open), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
-  useReplayShortcuts({ actions, orderPanel, helpOpen, toggleHelp, closeHelp });
+  // a drawing tool active or a note being edited: the chart sets it, the shortcuts read it
+  const drawingBusy = useRef(false);
+  const links = useMemo(() => ({ drawingBusy, orderPanel }), []);
+  useReplayShortcuts({ actions, orderPanel, helpOpen, toggleHelp, closeHelp, drawingBusy });
   if (!session || !account) return null;
 
   async function back() {
@@ -76,7 +80,9 @@ export function ReplayScreen({ socket, onBack, onReopen }: {
       <ReplayControls socket={socket} actions={actions} helpOpen={helpOpen} onToggleHelp={toggleHelp} />
       <div className="flex-1 flex overflow-hidden">
         <div className="relative flex-1 flex flex-col min-w-0 border-r border-terminal-border">
-          <ReplayChart />
+          <ReplayChartLinksContext.Provider value={links}>
+            <ReplayChart />
+          </ReplayChartLinksContext.Provider>
           {helpOpen && <ReplayShortcutsHelp onClose={closeHelp} />}
         </div>
         <div className="w-64 shrink-0 flex flex-col bg-terminal-surface overflow-y-auto">

@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import type { OrderPanelHandle } from '../components/replay/ReplayOrderPanel';
 import type { ReplayActions } from './useReplayActions';
+import { TYPING_OR_DIALOG } from '../lib/keys';
 
 export interface ReplayShortcutTargets {
   actions: ReplayActions;
@@ -10,11 +11,10 @@ export interface ReplayShortcutTargets {
   helpOpen: boolean;
   toggleHelp: () => void;
   closeHelp: () => void;
+  // true while a drawing tool is active or a note is being edited (the chart's drawings
+  // own the keys then, Esc included); read at each key press
+  drawingBusy?: RefObject<boolean>;
 }
-
-// Where keys belong to what the user is typing or deciding, not to the replay
-const TYPING_OR_DIALOG = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), form, '
-  + '[role="dialog"], [role="alertdialog"]';
 // Space activates these by itself (a click on key up); handling it too would toggle twice
 const SPACE_ACTIVATES = 'button, a[href], summary, [role="button"], [role="checkbox"], [role="switch"], [role="tab"]';
 
@@ -22,6 +22,8 @@ const SPACE_ACTIVATES = 'button, a[href], summary, [role="button"], [role="check
 //   Space play/pause · → step 1 bar · Shift+→ step 10 bars · ↑ faster · ↓ slower
 //   B / S the order form with Buy / Sell chosen and the cursor in Lots (never an order)
 //   ? the shortcuts panel · Esc closes it (the End-session confirmation handles its own Esc)
+// While a drawing tool is active or a note is being edited, every key is left to the
+// drawings (Esc cancels the tool there), so Space or B can't play or prepare an order.
 // Each key calls its button's handler from useReplayActions and does nothing when that
 // button is disabled. Keys are left alone (no preventDefault) unless handled, while typing
 // in a field or form, while a dialog is open, with Ctrl/Meta/Alt (browser shortcuts), during
@@ -32,7 +34,8 @@ export function useReplayShortcuts(targets: ReplayShortcutTargets): void {
   // render's actions and help state
   const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.repeat) return;
-    const { actions, orderPanel, helpOpen, toggleHelp, closeHelp } = targets;
+    const { actions, orderPanel, helpOpen, toggleHelp, closeHelp, drawingBusy } = targets;
+    if (drawingBusy?.current) return;
     if (e.key === 'Escape') {
       if (helpOpen) closeHelp();
       return;
