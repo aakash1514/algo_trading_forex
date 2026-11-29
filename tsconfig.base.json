@@ -17,6 +17,7 @@
       "@forexedge/common": ["./libs/common/src/index.ts"],
       "@forexedge/common/money": ["./libs/common/src/lib/money.ts"],
       "@forexedge/common/replay-indicators": ["./libs/common/src/lib/replay-indicators.ts"],
+      "@forexedge/common/replay-drawings": ["./libs/common/src/lib/replay-drawings.ts"],
       "@forexedge/database": ["./libs/database/src/index.ts"],
       "@forexedge/database/testing": ["./libs/database/src/testing/test-database.ts"],
       "@forexedge/kafka": ["./libs/kafka/src/index.ts"],
