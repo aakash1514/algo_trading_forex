@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { ServerOptions } from 'socket.io';
 import { HEALTH_ROUTES, corsOrigins } from '@forexedge/common';
+import { drawingsBodyReader } from './drawings-body';
 
 // replay-service's Socket.IO path: under its own /api/replay prefix, so one origin (Caddy in production,
 // next dev's rewrites in development) routes it here while /socket.io goes to ws-gateway. The /replay
@@ -33,6 +34,8 @@ export function configureApp(app: INestApplication): void {
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
   app.setGlobalPrefix('api', { exclude: HEALTH_ROUTES }); // /health/live and /health/ready
+  // The drawings PUT reads its own body (256 KB); after CORS, before Nest's parser (registered at init)
+  app.use(drawingsBodyReader);
   app.useWebSocketAdapter(new SocketIoAdapter(app, CORS_ORIGIN));
   app.enableShutdownHooks(); // pauses PLAYING sessions on a clean stop
   app.useGlobalPipes(
