@@ -59,6 +59,7 @@ Ownership:
 | groq | PyPI owner account `groq`, project URL github.com/groq/groq-python |
 | langchain-mcp-adapters 0.3.2 | No attestation and no source URL on PyPI, so the wheel was compared with the source (below) |
 | redis 8.1.0 | No attestation on PyPI for any redis release (checked 8.1.0 back to 5.2.1), so the wheel was compared with the source (below) |
+| langgraph-checkpoint-postgres 3.1.2, psycopg-pool 3.3.3 | No attestation on PyPI, so each wheel was compared with its source tag (below) |
 
 **langchain-mcp-adapters 0.3.2, wheel vs source (2026-10-12):** the wheel
 `langchain_mcp_adapters-0.3.2-py3-none-any.whl` (sha256 `094e6b3096dbcc408417d5722f6915f164772e50c502ae3d8989405bf12c3c84`,
@@ -76,6 +77,17 @@ github.com/redis/redis-py (lightweight tag, commit `e013126df18e476fbb8b8215f040
 serves for the tag): all 121 files of the `redis/` package are identical, none is missing on either side. The wheel's
 `RECORD` hashes match its other 124 files. The rest is packaging metadata (`METADATA`, `WHEEL`, `LICENSE`, `RECORD`;
 no entry points). On Python 3.12 it has no required dependencies (async-timeout only below 3.11.3).
+
+**langgraph-checkpoint-postgres 3.1.2 and psycopg-pool 3.3.3, wheels vs source (2026-12-02, the chat history):**
+the wheels `langgraph_checkpoint_postgres-3.1.2-py3-none-any.whl` (sha256
+`6a7e38ef16985b54e356cba7bdaf447943aae33d5aaf290026c593bb6b4a6264`) and `psycopg_pool-3.3.3-py3-none-any.whl`
+(sha256 `9b9cd6a4fcec47a410f7e82d408540e7f77b478509e91b44c1a5457a13e5ff37`), both equal to PyPI's digests and to
+the hashes in `requirements.lock`, were unpacked and compared byte for byte (`diff -r`) with the archives GitHub
+serves for tag `checkpointpostgres==3.1.2` of github.com/langchain-ai/langgraph (commit
+`fde3068970679184b68d3d068a92c83c966a4888`, `libs/checkpoint-postgres/langgraph`: all 11 files identical) and tag
+`pool-3.3.3` of github.com/psycopg/psycopg (commit `ab5646af17be1e90fb9b8a6a86ae17cfd2d10a22`,
+`psycopg_pool/psycopg_pool`: all 16 files identical). The rest is packaging metadata. 3.1.2 is the newest
+checkpoint-postgres that accepts the locked langgraph-checkpoint 4.2.0 (3.1.3+ need 4.3), so nothing else moved.
 
 The lock is Windows-specific for now: mcp pulls in `pywin32` (Windows only), and the Nx targets call
 `.venv\Scripts\python.exe`. A Linux image comes with deployment (roadmap step 7).

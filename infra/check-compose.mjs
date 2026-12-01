@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 const files = process.argv.slice(2).length ? process.argv.slice(2) : ['infra/docker-compose.prod.yml'];
 const placeholders = Object.fromEntries(['DOMAIN', 'DB_NAME', 'DB_USER', 'DB_PASS', 'REDIS_PASS', 'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET', 'REPLAY_DB_USER', 'REPLAY_DB_PASS', 'ML_DB_USER', 'ML_DB_PASS', 'RESEARCH_DB_USER',
-  'RESEARCH_DB_PASS', 'MINIO_USER', 'MINIO_PASS'].map((k) => [k, process.env[k] ?? `check-${k.toLowerCase()}`]));
+  'RESEARCH_DB_PASS', 'RESEARCH_CHAT_DB_USER', 'RESEARCH_CHAT_DB_PASS', 'MINIO_USER', 'MINIO_PASS'].map((k) => [k, process.env[k] ?? `check-${k.toLowerCase()}`]));
 const json = execFileSync('docker', ['compose', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'],
   { env: { ...process.env, ...placeholders }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 const config = JSON.parse(json);

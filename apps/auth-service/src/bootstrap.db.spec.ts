@@ -38,7 +38,7 @@ run('bootstrap-prod (real DB, twice)', () => {
   const state = async () => {
     const q = (sql: string) => testDb.dataSource.query(sql);
     const env = rootEnv();
-    const logins = [env['ML_DB_USER'], env['RESEARCH_DB_USER'], env['REPLAY_DB_USER']];
+    const logins = [env['ML_DB_USER'], env['RESEARCH_DB_USER'], env['RESEARCH_CHAT_DB_USER'], env['REPLAY_DB_USER']];
     return {
       migrations: await q('SELECT count(*)::int AS n FROM migrations'),
       instruments: await q('SELECT pair, pip_size::text FROM instruments ORDER BY pair'),
@@ -83,14 +83,14 @@ run('bootstrap-prod (real DB, twice)', () => {
     if (first.status !== 0) throw new Error(`bootstrap failed:
 ${first.stdout.slice(-2500)}
 ${first.stderr.slice(-2500)}`);
-    for (const step of ['migrations', 'instruments', 'history loaded', 'ML login', 'research login', 'replay login', 'demo users']) {
+    for (const step of ['migrations', 'instruments', 'history loaded', 'ML login', 'research login', 'research chat login', 'replay login', 'demo users']) {
       expect(first.stdout).toContain(`[bootstrap] ${step}: ok`);
     }
     expect(first.stdout + first.stderr).not.toContain(DEMO_PASS);
     const after1 = await state();
     expect(after1.instruments.length).toBeGreaterThan(0);
     expect(after1.users).toEqual([{ username: 'bootdemo', email: 'bootdemo@example.com', role: expect.any(String) }]);
-    expect(after1.memberships.length).toBeGreaterThanOrEqual(3);
+    expect(after1.memberships.length).toBeGreaterThanOrEqual(4);
     expect(after1.connect.every((r: { ok: boolean }) => r.ok)).toBe(true);
 
     const second = bootstrap();
