@@ -28,6 +28,8 @@ from research_agent.body_limit import BodyLimitMiddleware
 from research_agent.chat_api import add_error_handlers, chat_router
 from research_agent.chat_db import check_chat_db, make_pool
 from research_agent.chat_store import ChatStore
+from research_agent.chat_stream import ChatTurns, stream_router
+from research_agent.checkpointer import ThreadedPostgresSaver
 from research_agent.config import get_settings
 from research_agent.db import check_db
 from research_agent.health import add_health_routes
@@ -64,6 +66,7 @@ def create_app(
         pool.open(wait=False)
         store = ChatStore(pool)
         app.state.chat_store = store
+        app.state.saver = ThreadedPostgresSaver(pool)
         try:
             swept = await asyncio.to_thread(store.sweep_streaming)
             if swept:
@@ -84,6 +87,7 @@ def create_app(
     app.state.chat_store = chat_store
     app.state.research = research
     app.state.quota = questions
+    app.state.chat_turns = ChatTurns()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(get_settings().cors_origins),
@@ -96,6 +100,7 @@ def create_app(
     add_health_routes(app, {"db": check_db, "chat_db": check_chat_db})
     add_error_handlers(app)
     app.include_router(chat_router())
+    app.include_router(stream_router())
 
     @app.get(f"{API_PREFIX}/health")
     def health() -> dict[str, Any]:

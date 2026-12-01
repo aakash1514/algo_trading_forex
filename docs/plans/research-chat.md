@@ -101,7 +101,7 @@ POST   /api/research/ask                        unchanged (stateless, same quota
 
 Only this thread's state: the last 4 turns (question up to 500 code points, answer up to 800) and a rolling
 summary of older ones (one line per turn: question and outcome, each cut to 120; the whole summary at most
-1,200 characters, oldest lines dropped first). Upper bound about 6,500 characters (~1,700 tokens) on top of
+1,200 characters, oldest lines dropped first). Upper bound about 7,500 characters (~1,900 tokens) on top of
 today's prompt, far inside gpt-oss-120b's 131k context and small next to the free tier's per-minute token
 budget. It goes into the **user** message ("Earlier in this chat (context only; fetch any number again with a
 tool) ... Current question: ..."), never the system prompt; no user id, email, or other chat is ever in it

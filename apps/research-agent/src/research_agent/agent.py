@@ -1,6 +1,6 @@
 """The research agent: a LangGraph loop over the MCP tools, then a deterministic verifier.
 
-  agent --(data tool calls)--> tools --> agent
+  prepare --> agent --(data tool calls)--> tools --> agent
   agent --(submit_report)----> verify --ok--> respond
                                       --fails, first time--> agent (with the failures)
                                       --fails again--> respond (could_not_verify)
@@ -13,7 +13,14 @@ the response is "could not verify", never the unverified text.
 Per-request budgets (Budgets): data-tool calls, model calls (including the one retry), LangGraph
 recursion limit, max output tokens per model call, and the wall clock (which also ends the MCP
 server process). The model and provider come from the environment only (RESEARCH_LLM_MODEL, read
-by LangChain's init_chat_model)."""
+by LangChain's init_chat_model).
+
+`prepare` starts every turn: it resets the turn's channels and builds its messages, the system prompt and the
+question (with the chat's earlier turns when there are any; context.py). /ask runs one turn without a
+checkpointer, exactly as before. A chat runs each question as a turn of its LangGraph thread (thread_id = the
+conversation id, checkpointer.py), and remember_turn() records every outcome (answered, stopped, failed) in the
+thread's `turns` and `summary` channels, so the next question continues from the saved state, after a refresh
+or on another device."""
 
 from __future__ import annotations
 
@@ -23,23 +30,27 @@ import logging
 import operator
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
 
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langchain_mcp_adapters.tools import load_mcp_tools
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
+from langgraph.graph.message import REMOVE_ALL_MESSAGES, add_messages
 from mcp import ClientSession
 from mcp.client.stdio import stdio_client
 from pydantic import ValidationError
 
+from research_agent import context
+from research_agent.checkpointer import ThreadedPostgresSaver
 from research_agent.config import REPO_ROOT, load_env_file
+from research_agent.context import TurnRecord
 from research_agent.domain import DISCLAIMER
 from research_agent.mcp_client import TOOL_NAMES, server_params
 from research_agent.report import (
@@ -122,13 +133,24 @@ class RunStats:
     verification_failures: list[list[str]] = field(default_factory=list)
 
 
-class State(TypedDict):
+def merge_calls(old: list[CallResult], new: list[CallResult] | None) -> list[CallResult]:
+    """This turn's tool results; None (from prepare) starts a new turn with none."""
+    return [] if new is None else operator.add(old, new)
+
+
+class State(TypedDict, total=False):
+    question: str  # this turn's question (the input)
     messages: Annotated[list[AnyMessage], add_messages]
-    calls: Annotated[list[CallResult], operator.add]
+    calls: Annotated[list[CallResult], merge_calls]
     submitted: SubmitReport | None
     verification: Verification | None
     retries: int
     stop: str | None  # why the graph stopped early
+    turns: list[TurnRecord]  # a chat's recent turns (context.py); kept by the checkpointer
+    summary: str  # a chat's older turns, rolled up
+
+
+Progress = Callable[[dict[str, Any]], None]
 
 
 def llm_from_env(budgets: Budgets) -> BaseChatModel:
@@ -219,16 +241,42 @@ class ResearchAgent:
             self._llm = llm_from_env(self.budgets)
         return self._llm
 
-    def _graph(self, tools: list[BaseTool], stats: RunStats) -> Any:
+    def _graph(
+        self,
+        tools: list[BaseTool],
+        stats: RunStats,
+        checkpointer: BaseCheckpointSaver[Any] | None = None,
+        progress: Progress | None = None,
+        seen: list[CallResult] | None = None,
+    ) -> Any:
         b = self.budgets
         by_name = {t.name: t for t in tools}
-        model = self.llm.bind_tools([*tools, submit_tool()], tool_choice="required")
+        bound: list[Any] = []
+        tell: Progress = progress or (lambda _: None)
+
+        def model() -> Any:
+            # bound on first use: the graph is also compiled without tools, only to record a turn
+            if not bound:
+                bound.append(self.llm.bind_tools([*tools, submit_tool()], tool_choice="required"))
+            return bound[0]
+
+        def prepare(state: State) -> dict[str, Any]:
+            human = context.user_message(state["question"], state.get("turns") or [], state.get("summary") or "")
+            return {
+                "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), SystemMessage(SYSTEM_PROMPT), HumanMessage(human)],
+                "calls": None,
+                "submitted": None,
+                "verification": None,
+                "retries": 0,
+                "stop": None,
+            }
 
         async def agent(state: State) -> dict[str, Any]:
             if stats.model_calls >= b.max_model_calls:
                 return {"stop": "budget: model calls"}
             stats.model_calls += 1
-            msg = await model.ainvoke(state["messages"])
+            tell({"step": "model"})
+            msg = await model().ainvoke(state["messages"])
             if self._recorder is not None and isinstance(msg, AIMessage):
                 self._recorder.append(msg)
             usage = getattr(msg, "usage_metadata", None) or {}
@@ -255,6 +303,7 @@ class ResearchAgent:
             results: list[CallResult] = []
             for tc in last.tool_calls:
                 stats.tool_calls += 1
+                tell({"step": "tool", "tool": tc["name"]})
                 tool = by_name.get(tc["name"])
                 if tool is None or tc["name"] not in TOOL_NAMES:
                     text = json.dumps({"error": {"code": "INVALID_ARGUMENT", "message": f"no tool {tc['name']}"}})
@@ -269,6 +318,8 @@ class ResearchAgent:
                 # tool-call ids); claims cite it and the verifier checks against it
                 call_id = f"call_{stats.tool_calls}"
                 results.append(CallResult(id=call_id, name=tc["name"], args=dict(tc["args"]), result=parsed))
+                if seen is not None:
+                    seen.append(results[-1])
                 shown = f"tool_call_id: {call_id}\n{truncate_for_model(text, b.tool_result_chars)}"
                 messages.append(ToolMessage(content=shown, tool_call_id=str(tc["id"])))
             return {"messages": messages, "calls": results}
@@ -278,6 +329,7 @@ class ResearchAgent:
             assert isinstance(last, AIMessage)
             tc = next(c for c in last.tool_calls if c["name"] == SUBMIT)
             stats.verification_attempts += 1
+            tell({"step": "verify", "attempt": stats.verification_attempts})
             submitted: SubmitReport | None = None
             try:
                 submitted = SubmitReport.model_validate(tc["args"])
@@ -306,44 +358,71 @@ class ResearchAgent:
             return "agent" if _last_is_feedback(state) else "respond"
 
         g = StateGraph(State)
+        g.add_node("prepare", prepare)
         g.add_node("agent", agent)
         g.add_node("tools", run_tools)
         g.add_node("verify", check)
         g.add_node("respond", lambda state: {})
-        g.add_edge(START, "agent")
+        g.add_edge(START, "prepare")
+        g.add_edge("prepare", "agent")
         g.add_conditional_edges("agent", after_agent)
         g.add_conditional_edges("tools", lambda s: "respond" if s.get("stop") else "agent")
         g.add_conditional_edges("verify", after_check)
         g.add_edge("respond", END)
-        return g.compile()
+        return g.compile(checkpointer=checkpointer)
 
-    async def _run(self, question: str, user_id: str, token: str, stats: RunStats) -> State:
+    async def _run(
+        self,
+        question: str,
+        user_id: str,
+        token: str,
+        stats: RunStats,
+        thread: Thread | None = None,
+        progress: Progress | None = None,
+        seen: list[CallResult] | None = None,
+    ) -> State:
         async with (
             stdio_client(server_params(user_id, token)) as (read, write),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
             tools = await load_mcp_tools(session)
-            graph = self._graph(tools, stats)
-            state: State = {
-                "messages": [SystemMessage(SYSTEM_PROMPT), HumanMessage(question)],
-                "calls": [],
-                "submitted": None,
-                "verification": None,
-                "retries": 0,
-                "stop": None,
-            }
+            calls: list[CallResult] = [] if seen is None else seen
+            graph = self._graph(tools, stats, thread.saver if thread else None, progress, calls)
+            config: dict[str, Any] = {"recursion_limit": self.budgets.recursion_limit}
+            if thread is not None:
+                config["configurable"] = {"thread_id": thread.thread_id}
+                await _close_unfinished_run(graph, config)
             try:
-                result: State = await graph.ainvoke(state, {"recursion_limit": self.budgets.recursion_limit})
+                result: State = await graph.ainvoke({"question": question}, config)
             except GraphRecursionError:
-                return {**state, "stop": "budget: recursion limit"}
+                return {
+                    "calls": list(calls),
+                    "submitted": None,
+                    "verification": None,
+                    "stop": "budget: recursion limit",
+                }
             return result
 
-    async def ask(self, question: str, user_id: str, token: str, stats: RunStats | None = None) -> Report:
+    async def ask(
+        self,
+        question: str,
+        user_id: str,
+        token: str,
+        stats: RunStats | None = None,
+        thread: Thread | None = None,
+        progress: Progress | None = None,
+        seen: list[CallResult] | None = None,
+    ) -> Report:
+        """One verified report. With `thread`, the question is a turn of that chat's LangGraph thread (the
+        caller records the outcome with remember_turn); `progress` hears each step; `seen` collects this
+        turn's tool results as they come (what a stopped answer keeps)."""
         stats = stats or RunStats()
         started = time.monotonic()
         try:
-            state = await asyncio.wait_for(self._run(question, user_id, token, stats), self.budgets.timeout_s)
+            state = await asyncio.wait_for(
+                self._run(question, user_id, token, stats, thread, progress, seen), self.budgets.timeout_s
+            )
         except TimeoutError:
             stats.wall_s = time.monotonic() - started
             stats.stop_reason = "budget: wall clock"
@@ -358,8 +437,8 @@ class ResearchAgent:
             log.warning("research request failed: %s", stats.stop_reason)
             return _could_not_verify("the language model or a tool failed", [])
         stats.wall_s = time.monotonic() - started
-        calls = state["calls"]
-        v, submitted = state["verification"], state["submitted"]
+        calls = state.get("calls") or []
+        v, submitted = state.get("verification"), state.get("submitted")
         if state.get("stop"):
             stats.stop_reason = str(state["stop"])
             return _could_not_verify(str(state["stop"]), calls)
@@ -379,6 +458,35 @@ class ResearchAgent:
             disclaimer=DISCLAIMER,
             verification=v,
         )
+
+    async def remember_turn(self, thread: Thread, question: str, outcome: str, answer: str) -> None:
+        """Records a finished turn (any outcome) in the chat's thread: the next question sees it (context.py).
+        Written as the `respond` node, so it also closes a run that was cut short (Stop, a failure)."""
+        if isinstance(thread.saver, ThreadedPostgresSaver):
+            await thread.saver.drain()
+        graph = self._graph([], RunStats(), thread.saver)
+        config: dict[str, Any] = {"configurable": {"thread_id": thread.thread_id}}
+        snapshot = await graph.aget_state(config)
+        values = snapshot.values or {}
+        record: TurnRecord = {"question": question, "outcome": outcome, "answer": answer}
+        turns, summary = context.roll([*(values.get("turns") or []), record], values.get("summary") or "")
+        await graph.aupdate_state(config, {"turns": turns, "summary": summary}, as_node="respond")
+
+
+@dataclass(frozen=True)
+class Thread:
+    """A chat's LangGraph thread: its checkpointer and thread_id (the conversation id)."""
+
+    saver: BaseCheckpointSaver[Any]
+    thread_id: str
+
+
+async def _close_unfinished_run(graph: Any, config: dict[str, Any]) -> None:
+    """A run cut short before its turn was recorded (e.g. a crash) still has pending nodes; closing it as
+    `respond` makes the new question start from `prepare` and nothing else."""
+    snapshot = await graph.aget_state(config)
+    if snapshot.next:
+        await graph.aupdate_state(config, {"stop": None}, as_node="respond")
 
 
 def _leaf_types(err: BaseException) -> str:

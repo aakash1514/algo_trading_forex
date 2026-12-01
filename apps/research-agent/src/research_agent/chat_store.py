@@ -354,6 +354,20 @@ class ChatStore:
 
     # ── turns (the streaming question) ───────────────────────────────────────────────────────────
 
+    def check_can_ask(self, user_id: str, conv_id: UUID | None, section_id: UUID | None) -> None:
+        """Before the quota is spent: the chat (or the new chat's section) is the caller's, and no answer is
+        still running in it. start_turn checks the same again under the row lock."""
+        with self.pool.connection() as conn:
+            if conv_id is not None:
+                self._owned_conversation(conn, user_id, conv_id, lock=False)
+                cur = conn.execute(
+                    "SELECT 1 FROM messages WHERE conversation_id = %s AND status = 'streaming' LIMIT 1", (conv_id,)
+                )
+                if cur.fetchone() is not None:
+                    raise Busy
+            elif section_id is not None:
+                self._owned_section(conn, user_id, section_id)
+
     def start_turn(self, user_id: str, conv_id: UUID | None, question: str, section_id: UUID | None = None) -> Turn:
         """One transaction: the chat (created from the first question, or locked and checked for an answer
         still running), the question row and the answer's row (status streaming); the chat moves to the top."""
