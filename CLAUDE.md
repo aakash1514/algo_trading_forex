@@ -423,6 +423,28 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
     blank during warm-up. Tests: incremental == batch bit for bit, prefix invariance (no look-ahead), hand values
     and `technicalindicators@3.1.0` (devDependency, specs only) on recorded real bars. A new indicator needs all
     four, and its definition written in its spec.
+  - **Drawings** (branch `replay-drawings`, plan `docs/plans/replay-drawings.md`): trend line, horizontal line/ray,
+    vertical line, rectangle, Fibonacci (fixed levels), text note (1-200 code points, plain text drawn with canvas
+    `fillText`), and the Long/Short position tool. **Anchors are (UTC seconds, price), never pixels**; time <-> x goes
+    through the logical index (`lib/drawings/geometry.ts`: interpolated between bars, extended past both ends), so a
+    drawing survives zoom, scroll and timeframe changes. One series primitive draws all (`chart-drawings.ts`); shapes
+    and hit-testing are pure (`lib/drawings/shapes.ts`). Saved per session in `replay_session_drawings` (jsonb list +
+    version, ON DELETE CASCADE, in `REPLAY_SESSION_CHILD_TABLES`), `GET`/`PUT /sessions/:id/drawings`, owner-scoped
+    (404), any status, validated by `@forexedge/common/replay-drawings` (pure, no imports; max 200, exact keys, time
+    bounds 2000-2100 so a pixel can't pass, SL/TP sides), stale version 409. The PUT reads its own body up to 256 KB
+    (`app/drawings-body.ts`, mounted before Nest's parser); every other route keeps Nest's default 100 KB. Saves are
+    optimistic, one in flight, the newest queued (`useReplayDrawings`). Delete/Esc are the drawings' own window keys
+    (ignored in fields/dialogs: `lib/keys.ts`); `useReplayShortcuts` ignores every key while a tool is active or a note
+    is edited (`drawingBusy`).
+  - **Position tool**: pip value only from `pipValueUsd`/`quoteToUsdRate` (`@forexedge/common/money`, order-service's),
+    each leg at its own exit level (≈: USD/JPY's pip value is rounded to 4 dp); commission from
+    `GET /sessions/:id/contract` (PairContext + `COMMISSION_PIPS_PER_SIDE`). Never a second pip formula (a static test
+    checks `position-math.ts`). Outcome (`lib/drawings/outcome.ts`) from bars at or before the clock only, recomputed
+    from scratch: "Waiting for entry" until a later bar reaches the entry (stretched to the previous close for gaps),
+    long on the bid / short on the ask, a bar opening beyond a level hit it first, SL and TP inside one bar is "both in
+    one bar — order unknown" (never trading-sim's SL-first rule). "Place order from this" calls the order form's
+    `prepareFrom` (fields + focus Lots, never submit; no backend change, market orders only, the note says the entry
+    differs); disabled in the ended view (no order form), read-only, switched away or end of data.
   - **Closed trades and statistics** (`session/trades.service.ts`): `GET /sessions/:id/trades` keyset on
     (exit_time DESC, id DESC), 20 a page, opaque cursor; `GET /sessions/:id/stats` from every CLOSED trade (BigInt
     cents, ratios half away from zero, drawdown on the closed-trade balance). Both owner-scoped in the query (404).
@@ -527,6 +549,9 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   read-only ended sessions, every command named by its session. Plan: `docs/plans/replay-sessions.md`.
 - **Replay indicators are done** (2026-11-27) on branch `replay-indicators`, stacked on `replay-sessions` (not
   merged): built-in indicators on the replay chart, saved per session. Plan: `docs/plans/replay-indicators.md`.
+- **Replay drawings are done** (2026-12-02) on branch `replay-drawings`, stacked on `replay-indicators` (not merged):
+  drawing tools and the Long/Short position tool on the replay chart, saved per session. Plan:
+  `docs/plans/replay-drawings.md`.
 - **Step 7 phase 1 (deploy readiness) is done** (2026-11-10) on branch `step-7-deploy-readiness` (not merged):
   health endpoints, token expiry on sockets, pinned JWT claims, live feed dot, closed registration + demo users,
   research quota, same-origin frontend, S3 results with the instance role, images, prod compose, Caddy, history

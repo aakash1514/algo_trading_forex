@@ -285,3 +285,49 @@ short report and the browser checklist. No Docker `down -v` or prune; infra on 1
 - Undo/redo.
 - Keyboard nudging of anchors.
 - domain-service's duplicate pip formula (see the stop-condition check).
+
+## 8. As built (2026-12-02): differences from the text above
+
+- **Request size (Q4), route-only, without a new dependency.** body-parser isn't a dependency of ours, and adding
+  it (`npm install body-parser@2.2.2`) moved seven other packages to versions nobody had reviewed
+  (iconv-lite 0.7.3, side-channel 1.1.1, qs 6.16.2, ...), so that was reverted. Instead
+  `apps/replay-service/src/app/drawings-body.ts` reads the drawings PUT's body itself: JSON only, UTF-8 only, no
+  Content-Encoding, at most 256 KB, Nest's error shape. It is mounted in `configureApp`, before Nest registers its
+  parser at `init()`, and body-parser skips a request whose stream is already read. A DB spec shows the other
+  routes still refuse ~160 KB (413).
+- **The contract route** lives on `ReplayDrawingsService` (it needs the same owner check) and also returns
+  `pipPoints`, `priceDecimals` and `maxLeverage`.
+- **After a save the page keeps the list it validated** (with the server's new version) instead of the server's
+  echo: both sides normalise with the same validator, so the lists are equal, and it avoids a flicker when edits
+  are queued.
+- **The Long/Short buttons, creating a position and dragging its handles** came with the drawing tools (commit 5);
+  commit 6 added the panel, the canvas label, the outcome and "Place order from this".
+- **Fixtures**: `tools/replay-verify/src/record-drawing-fixtures.ts` records `components/replay/drawings/__fixtures__`
+  (13 files): drawings GET/PUT/400/404/409, contracts for EUR/USD, USD/JPY and XAU/USD, and real trades closed at
+  their SL and TP on EUR/USD (2022-03-01) and USD/JPY (2016-06-23, the Brexit result night). The Q2 test compares
+  the tool with those booked rows: EUR/USD to the cent, USD/JPY within a cent (both legs matched exactly).
+- **Text measuring** uses the context the chart paints with (from the last paint); before the first paint a
+  note's box is estimated at 7 px a character (only hit-testing uses it).
+
+## 9. Browser checklist (not run; needs auth-service, replay-service and the frontend)
+
+1. Open a replay, pick **Trend line**, click two bars: the line stays on those bars when you zoom, scroll and switch
+   1m → 5m → 1h. The tool goes back to **Select**.
+2. **Horizontal line / ray / vertical line / rectangle / Fibonacci**: each draws; Fibonacci shows 0 … 1 with prices.
+3. **Magnet** on: anchors snap to the nearest bid O/H/L/C of the bar under the pointer.
+4. Click a drawing: handles appear; drag a handle and the body; the chart doesn't pan during the drag, pans after.
+5. **Delete** removes the selected drawing; **Esc** after the first click of a two-click tool cancels it.
+6. **Text**: click, type, Enter saves; Shift+Enter adds a line; `<b>x</b>` shows as text; Delete, Space and B while
+   typing only edit the text; double-click edits it again.
+7. With a tool active, Space/→/B do nothing; after Esc they work. `?` shows the Delete and Esc lines.
+8. Reload the page and reopen the session from My replays: every drawing is back. Two tabs: save in one, then in the
+   other: "Drawings were changed in another tab" and the list reloads.
+9. **Long** below the market: the panel shows pips, R:R, ≈ gain/risk, the commission line (1.4 pips) and net.
+   Change Lots to 0.50: the amounts halve. Try it on USD/JPY and XAU/USD too.
+10. Play: the label goes from "Waiting for entry" to "In the trade" to "TP hit"/"SL hit" only after the bar is on
+    the chart; a wide bar containing both shows "Both in one bar — order unknown".
+11. **Place order from this**: the order form gets Buy/Sell, lots, SL and TP and the cursor is in Lots; nothing is
+    placed until you click the form's button. The note says the entry is the next minute's open.
+12. End the session, view it from My replays: drawings can still be added and edited; "Place order from this" is
+    disabled ("Read-only session: no orders").
+13. Delete the ended session: its drawings go with it (no error).
