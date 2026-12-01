@@ -1,0 +1,27 @@
+event: start
+data: {"conversation":{"id":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","title":"How did EUR/USD do in 2022 on daily bars? Give the return an","sectionId":null,"pinned":false,"archived":false,"createdAt":"2026-12-01T20:53:29.542897+00:00","updatedAt":"2026-12-01T20:53:31.374617+00:00"},"userMessage":{"id":"e374618d-ea56-4c5a-936f-a177fdbe4e27","conversationId":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","role":"user","content":"Should I buy EUR/USD now? Give me a buy or sell signal.","status":"complete","report":null,"createdAt":"2026-12-01T20:53:31.388391+00:00"},"assistantMessage":{"id":"4d3615fe-bfe1-47d0-8a16-8a86616abc59","conversationId":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","role":"assistant","content":"","status":"streaming","report":null,"createdAt":"2026-12-01T20:53:31.391271+00:00"}}
+
+event: progress
+data: {"step":"model"}
+
+event: progress
+data: {"step":"verify","attempt":1}
+
+event: delta
+data: {"text":"I’m sorry, but"}
+
+event: delta
+data: {"text":" I can’t provide"}
+
+event: delta
+data: {"text":" buy or sell"}
+
+event: delta
+data: {"text":" signals or trading"}
+
+event: delta
+data: {"text":" advice."}
+
+event: done
+data: {"message":{"id":"4d3615fe-bfe1-47d0-8a16-8a86616abc59","conversationId":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","role":"assistant","content":"I’m sorry, but I can’t provide buy or sell signals or trading advice.","status":"complete","report":{"type":"refusal","answer":"I’m sorry, but I can’t provide buy or sell signals or trading advice.","claims":[],"disclaimer":"Historical analysis of ForexEdge's own data only; not financial advice, and nothing here is a signal to buy or sell.","tool_calls":[],"data_ranges":[],"verification":{"ok":true,"failures":[],"claims_checked":0,"numbers_checked":0}},"createdAt":"2026-12-01T20:53:31.391271+00:00"}}
+

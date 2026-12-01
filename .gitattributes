@@ -13,3 +13,6 @@ apps/domain-service/src/economic-calendar/__fixtures__/*.htm -text
 apps/domain-service/src/economic-calendar/__fixtures__/*.html -text
 apps/domain-service/src/economic-calendar/__fixtures__/*/*.htm -text
 apps/domain-service/src/economic-calendar/forexfactory/__fixtures__/*.json -text
+
+# Recorded research chat streams: byte for byte as the server sent them (sha256 in their manifest.json)
+apps/frontend/src/components/research/chat/__fixtures__/*.sse -text

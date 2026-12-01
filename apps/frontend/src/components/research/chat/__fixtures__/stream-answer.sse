@@ -1,0 +1,33 @@
+event: start
+data: {"conversation":{"id":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","title":"How did EUR/USD do in 2022 on daily bars? Give the return an","sectionId":null,"pinned":false,"archived":false,"createdAt":"2026-12-01T20:53:29.542897+00:00","updatedAt":"2026-12-01T20:53:29.542897+00:00"},"userMessage":{"id":"b7778c0b-c4d7-4c48-b254-ac4484dfe9f2","conversationId":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","role":"user","content":"How did EUR/USD do in 2022 on daily bars? Give the return and the maximum drawdown.","status":"complete","report":null,"createdAt":"2026-12-01T20:53:29.562112+00:00"},"assistantMessage":{"id":"69ef01fb-7550-4ce7-96b0-493567c678b0","conversationId":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","role":"assistant","content":"","status":"streaming","report":null,"createdAt":"2026-12-01T20:53:29.568764+00:00"}}
+
+event: progress
+data: {"step":"model"}
+
+event: progress
+data: {"step":"tool","tool":"get_market_stats"}
+
+event: progress
+data: {"step":"model"}
+
+event: progress
+data: {"step":"verify","attempt":1}
+
+event: delta
+data: {"text":"The EUR/USD returned"}
+
+event: delta
+data: {"text":" -5.860216% in 2022"}
+
+event: delta
+data: {"text":" on daily bars,"}
+
+event: delta
+data: {"text":" and its maximum"}
+
+event: delta
+data: {"text":" drawdown was 16.243622%."}
+
+event: done
+data: {"message":{"id":"69ef01fb-7550-4ce7-96b0-493567c678b0","conversationId":"f1a7d056-67a4-464e-8b8f-0ba9d376e400","role":"assistant","content":"The EUR/USD returned -5.860216% in 2022 on daily bars, and its maximum drawdown was 16.243622%.","status":"complete","report":{"type":"answer","answer":"The EUR/USD returned -5.860216% in 2022 on daily bars, and its maximum drawdown was 16.243622%.","claims":[{"text":"EUR/USD return 2022 daily","unit":"pct","value":"-5.860216","tool_call_id":"call_1"},{"text":"EUR/USD max drawdown 2022 daily","unit":"pct","value":"16.243622","tool_call_id":"call_1"}],"disclaimer":"Historical analysis of ForexEdge's own data only; not financial advice, and nothing here is a signal to buy or sell.","tool_calls":[{"id":"call_1","ok":true,"args":{"pair":"EUR/USD","to_date":"2022-12-30","from_date":"2022-01-01","timeframe":"1d"},"name":"get_market_stats","result_truncated":"{\"pair\":\"EUR/USD\",\"timeframe\":\"1d\",\"from_date\":\"2022-01-01\",\"to_date\":\"2022-12-30\",\"first_bar_utc\":\"2022-01-02T22:00:00Z\",\"last_bar_utc\":\"2022-12-29T22:00:00Z\",\"price_decimals\":5,\"bars_count\":260,\"first_open_price\":1.13733,\"last_close_price\":1.07068,\"return_pct\":-5.860216,\"up_bars_count\":130,\"down_bars_count\":130,\"flat_bars_count\":0,\"high_price\":1.149495,\"high_time_utc\":\"2022-02-09T22:00:00Z\",\"low_price\":0.9536,\"low_time_utc\":\"2022-09-27T21:00:00Z\",\"avg_range_pips\":102.246731 ...[truncated: 133 of 613 chars omitted — the full result was used for verification]"}],"data_ranges":[{"pair":"EUR/USD","tool":"get_market_stats","year":null,"month":null,"run_id":null,"to_date":"2022-12-30","from_date":"2022-01-01","timeframe":"1d"}],"verification":{"ok":true,"failures":[],"claims_checked":2,"numbers_checked":2}},"createdAt":"2026-12-01T20:53:29.568764+00:00"}}
+
