@@ -1,6 +1,6 @@
 import { Readable } from 'stream';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { DRAWINGS_BODY_LIMIT, drawingsBodyReader } from './drawings-body';
+import { DRAWINGS_BODY_LIMIT, DRAWINGS_DRAIN_CAP, drawingsBodyReader } from './drawings-body';
 
 // The drawings route's own JSON reader, without a server: which requests it takes, and what
 // it does with them. The real app over HTTP is drawings.db.spec.ts.
@@ -56,9 +56,64 @@ describe('drawingsBodyReader', () => {
     expect(JSON.parse(tooBig.res.ended as string)).toEqual({ statusCode: 413, message: `At most ${DRAWINGS_BODY_LIMIT} bytes of drawings`, error: 'Payload Too Large' });
   });
 
-  it('leaves a non-JSON body to Nest', async () => {
+  it('refuses a body that is not JSON (415) without parsing it', async () => {
     const req = request('PUT', PATH, 'a=1', { 'content-type': 'application/x-www-form-urlencoded' });
-    expect((await runReader(req)).next).toBe(true);
+    const out = await runReader(req);
+    expect([out.next, out.res.statusCode]).toEqual([false, 415]);
     expect(req.body).toBeUndefined();
+    expect((await runReader(request('PUT', PATH, '{}', { 'content-type': 'text/plain' }))).res.statusCode).toBe(415);
+  });
+
+  it('refuses an oversized chunked body while reading it: at the chunk that passes 256 KB, not at the end', async () => {
+    const CHUNK = 64 * 1024;
+    let pulled = 0;
+    let pulledAtRefusal = -1;
+    let producedAtRefusal = -1;
+    // 10 chunks of 64 KB (640 KB), produced one at a time as they are read; no Content-Length
+    const stream = Readable.from((function* chunks() {
+      for (let i = 0; i < 10; i += 1) { pulled += 1; yield Buffer.alloc(CHUNK, 0x20); }
+    })()) as unknown as IncomingMessage & { body?: unknown };
+    Object.assign(stream, { method: 'PUT', url: PATH, headers: { 'content-type': 'application/json' } });
+    // chunks delivered to the reader (Readable.from may produce one ahead of delivery)
+    let delivered = 0;
+    stream.on('data', () => { delivered += 1; });
+    const res = response();
+    const ended = new Promise<void>((done) => {
+      res.end = function end(text: string) { this.ended = text; pulledAtRefusal = delivered; producedAtRefusal = pulled; done(); };
+    });
+    let nextCalled = false;
+    drawingsBodyReader(stream, res as unknown as ServerResponse, () => { nextCalled = true; });
+    await ended;
+    expect(res.statusCode).toBe(413);
+    // 4 chunks are exactly 256 KB; the 5th passes the limit and is refused then, long
+    // before the 10th (the source hasn't even produced most of them)
+    expect(pulledAtRefusal).toBe(5);
+    expect(producedAtRefusal).toBeLessThan(10);
+    // what follows is drained and dropped (the client's connection is closed), never kept
+    expect(nextCalled).toBe(false);
+    expect(stream.body).toBeUndefined();
+  });
+
+  it('cuts an endless chunked body off once the discarded part passes the drain cap', async () => {
+    const CHUNK = 64 * 1024;
+    const stream = Readable.from((function* endless() { for (;;) yield Buffer.alloc(CHUNK, 0x20); })()) as unknown as IncomingMessage;
+    Object.assign(stream, { method: 'PUT', url: PATH, headers: { 'content-type': 'application/json' } });
+    let delivered = 0;
+    stream.on('data', () => { delivered += 1; });
+    const closed = new Promise<void>((done) => stream.on('close', () => done()));
+    const res = response();
+    drawingsBodyReader(stream, res as unknown as ServerResponse, () => undefined);
+    await closed;
+    expect(res.statusCode).toBe(413);
+    // destroyed at the chunk that passes limit + cap; one more may already sit in the stream's buffer
+    expect(delivered * CHUNK).toBeLessThanOrEqual(DRAWINGS_BODY_LIMIT + DRAWINGS_DRAIN_CAP + 2 * CHUNK);
+  });
+
+  it('takes a 250 KB body (under the limit) and parses it', async () => {
+    const req = request('PUT', PATH, JSON.stringify({ pad: 'x'.repeat(250 * 1024 - 12) }));
+    const out = await runReader(req);
+    expect(out.next).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(req.body))).toBeLessThanOrEqual(DRAWINGS_BODY_LIMIT);
+    expect((req.body as { pad: string }).pad.length).toBe(250 * 1024 - 12);
   });
 });

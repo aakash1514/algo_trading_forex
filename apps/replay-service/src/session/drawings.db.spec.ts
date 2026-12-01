@@ -7,6 +7,7 @@ import { Drawing, DrawingsDocument } from '@forexedge/common/replay-drawings';
 import { createReplayTestDb, EURUSD_2022_01_03, ReplayTestDb } from '../../test/replay-test-db';
 import { accessToken, http, ReplayApp, startReplayApp } from '../../test/replay-app';
 import { replayServices, ReplayServices } from '../../test/replay-services';
+import { request as httpRequest } from 'http';
 import { DRAWINGS_BODY_LIMIT } from '../app/drawings-body';
 
 const run = process.env['RUN_DB_TESTS'] === 'true' ? describe : describe.skip;
@@ -42,6 +43,29 @@ run('replay session drawings (real app, real DB, replay login)', () => {
     });
     return { status: res.status, text: await res.text() };
   };
+  // A PUT whose body is sent in 16 KB chunks with no Content-Length (chunked), stopping when the
+  // answer arrives: its status and how many bytes had been sent by then
+  const chunkedPut = (token: string, path: string, total: number) => new Promise<{ status: number; sent: number }>((resolve, reject) => {
+    const url = new URL(`${app.url}/api/replay${path}`);
+    let sent = 0;
+    let answered = false;
+    const req = httpRequest({ host: url.hostname, port: url.port, path: url.pathname, method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Transfer-Encoding': 'chunked' } },
+    (res) => { answered = true; res.resume(); resolve({ status: res.statusCode ?? 0, sent }); });
+    req.on('error', (err) => { if (!answered) reject(err); });
+    const head = '{"version":0,"drawings":[],"pad":"';
+    req.write(head);
+    sent += head.length;
+    const step = () => {
+      if (answered) return req.destroy();
+      if (sent >= total) { req.end('"}'); return; }
+      const n = Math.min(16 * 1024, total - sent);
+      req.write('x'.repeat(n));
+      sent += n;
+      setTimeout(step, 2);
+    };
+    step();
+  });
   const row = async (id: string) =>
     (await db.admin.query(`SELECT version, drawings FROM replay_session_drawings WHERE session_id = $1`, [id]))[0] ?? null;
 
@@ -135,6 +159,48 @@ run('replay session drawings (real app, real DB, replay login)', () => {
     expect((await raw(token, `/sessions/${id2}`, JSON.stringify({ title: 'x', pad: 1 }), {}, 'PATCH')).status).toBe(400);
     // and a normal PUT elsewhere is parsed as before
     expect((await raw(token, `/sessions/${id2}/indicators`, JSON.stringify({ version: 0, indicators: [] }))).status).toBe(200);
+  });
+
+  it('owner review: 250 KB is read, 300 KB is refused while reading, other routes keep 100 KB, auth unchanged', async () => {
+    const { token } = await user();
+    const id = await create(token);
+    const KB = 1024;
+    const padded = (bytes: number) => {
+      const shell = JSON.stringify({ version: 0, drawings: [], pad: '' });
+      return JSON.stringify({ version: 0, drawings: [], pad: 'x'.repeat(bytes - Buffer.byteLength(shell)) });
+    };
+    // 250 KB: read and parsed (the validator answers, not the size limit)
+    const b250 = padded(250 * KB);
+    expect(Buffer.byteLength(b250)).toBe(250 * KB);
+    const r250 = await raw(token, `/sessions/${id}/drawings`, b250);
+    expect([r250.status, JSON.parse(r250.text).message]).toEqual([400, ['pad: unknown field']]);
+    // 300 KB with its Content-Length: refused before reading
+    const r300 = await raw(token, `/sessions/${id}/drawings`, padded(300 * KB));
+    expect([r300.status, JSON.parse(r300.text).message]).toEqual([413, `At most ${DRAWINGS_BODY_LIMIT} bytes of drawings`]);
+    // 300 KB chunked (no length up front): refused while it is still being sent
+    const chunked = await chunkedPut(token, `/sessions/${id}/drawings`, 300 * KB);
+    expect(chunked.status).toBe(413);
+    expect(chunked.sent).toBeLessThan(300 * KB);
+    expect(await row(id)).toBeNull();
+
+    // other routes still refuse 160 KB (Nest's default 100 KB parser): rename and create
+    const big = (extra: object) => JSON.stringify({ ...extra, pad: 'x'.repeat(160 * KB) });
+    expect((await raw(token, `/sessions/${id}`, big({ title: 'x' }), {}, 'PATCH')).status).toBe(413);
+    expect((await raw(token, '/sessions', big({ instrument: 'EUR_USD', startTime: '2022-01-03T09:00Z', timeframe: '5m' }), {}, 'POST')).status).toBe(413);
+
+    // invalid JSON and a wrong content type
+    expect((await raw(token, `/sessions/${id}/drawings`, '{"version":0,')).status).toBe(400);
+    expect((await raw(token, `/sessions/${id}/drawings`, 'version=0', { 'Content-Type': 'application/x-www-form-urlencoded' })).status).toBe(415);
+    expect((await raw(token, `/sessions/${id}/drawings`, '{"version":0,"drawings":[]}', { 'Content-Type': 'text/plain' })).status).toBe(415);
+    expect(await row(id)).toBeNull();
+
+    // no token: 401, for reading and for saving
+    const anon = async (method: string, bodyText?: string) => (await fetch(`${app.url}/api/replay/sessions/${id}/drawings`, {
+      method, body: bodyText, headers: bodyText ? { 'Content-Type': 'application/json' } : {},
+    })).status;
+    expect(await anon('GET')).toBe(401);
+    expect(await anon('PUT', JSON.stringify({ version: 0, drawings: [] }))).toBe(401);
+    expect(await row(id)).toBeNull();
   });
 
   it('a stale version is a 409 (two tabs), also for two first saves at once', async () => {

@@ -295,6 +295,14 @@ short report and the browser checklist. No Docker `down -v` or prune; infra on 1
   Content-Encoding, at most 256 KB, Nest's error shape. It is mounted in `configureApp`, before Nest registers its
   parser at `init()`, and body-parser skips a request whose stream is already read. A DB spec shows the other
   routes still refuse ~160 KB (413).
+- **Review of PR #23: express.json was not used.** Scoping it to one route would work, but the `express` our code
+  can import is 4.22.2, a transitive devDependency of Nx tooling (`@nx/react`, `webpack-dev-server`); Nest runs on its
+  own nested express 5.2.1, which isn't importable by name. Declaring express 4.22.2 as a dependency (the runtime
+  image installs with `--omit=dev`) flips 24 package-lock entries from dev to production, so the lockfile would
+  change. The reader stays, with the review's tests: 250 KB read (the validator answers), 300 KB refused with a
+  declared length before reading and chunked while reading, other routes refusing 160 KB, bad JSON 400, a wrong
+  content type 415, no token 401. After a chunked refusal the rest is discarded up to 1 MiB, then the connection
+  is destroyed (closing at once made Windows reset the connection and lose the 413).
 - **The contract route** lives on `ReplayDrawingsService` (it needs the same owner check) and also returns
   `pipPoints`, `priceDecimals` and `maxLeverage`.
 - **After a save the page keeps the list it validated** (with the server's new version) instead of the server's
