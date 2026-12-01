@@ -77,7 +77,10 @@ export function useReplayDrawings(sessionId: string | null): ReplayDrawings {
       dispatch(replayApi.util.updateQueryData('getReplayDrawings', sessionId, (d) => { d.version = result.data.version; }));
       void send(next);
     } else {
-      dispatch(replayApi.util.upsertQueryData('getReplayDrawings', sessionId, result.data));
+      // the server saved exactly this list (the same validator normalised it on both sides);
+      // only its version is new
+      dispatch(replayApi.util.upsertQueryData('getReplayDrawings', sessionId,
+        { version: result.data.version, drawings: checked.value.drawings }));
     }
   }, [sessionId, saveMutation, refetch, dispatch]);
 

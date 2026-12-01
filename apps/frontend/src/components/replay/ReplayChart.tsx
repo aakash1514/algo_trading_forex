@@ -17,6 +17,7 @@ import { IndicatorLegend, IndicatorPicker } from './indicators/ReplayIndicators'
 import { useReplayDrawings } from '../../hooks/useReplayDrawings';
 import { ChartDrawings } from './drawings/chart-drawings';
 import { DrawingToolbar, NoteEditor, useDrawingTools, useReplayChartLinks } from './drawings/ReplayDrawings';
+import { positionLabelLines, PositionToolPanel, usePositionContext } from './drawings/PositionTool';
 
 // Bars shown when a state loads; the rest of the 500 are a scroll to the left away
 const VISIBLE_BARS = 150;
@@ -71,6 +72,17 @@ export function ReplayChart() {
   const tools = useDrawingTools({
     containerRef, chartRef, drawingsRef, store: drawingStore, busyRef: links?.drawingBusy ?? localBusy, lots: 0.1,
   });
+  // the position tool's label on the canvas: its numbers and its outcome on the bars shown
+  // (read at each paint through a ref, so the label follows every bar)
+  const position = usePositionContext();
+  const positionRef = useRef(position);
+  positionRef.current = position;
+  useEffect(() => {
+    const layer = drawingsRef.current;
+    if (!layer) return;
+    layer.positionLabel = (d) => positionLabelLines(d, positionRef.current.contract, positionRef.current.outcome(d));
+    layer.redraw();
+  }, [position.contract]);
   // read by the crosshair handler, which is subscribed once
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -174,6 +186,9 @@ export function ReplayChart() {
           <IndicatorLegend state={indicatorState} latest={latestValues} priceDecimals={priceDecimals} />
           {hover && <CalendarHoverCard events={hover.events} x={hover.x} y={hover.y} />}
           <NoteEditor tools={tools} />
+          {tools.selected?.type === 'position' && (
+            <PositionToolPanel tool={tools.selected} onChange={tools.update} />
+          )}
           {tools.problem && (
             <p role="alert" data-testid="replay-drawings-problem"
               className="absolute left-2 bottom-8 z-10 rounded bg-terminal-surface border border-accent-red/40 px-2 py-1 text-[11px] text-accent-red">

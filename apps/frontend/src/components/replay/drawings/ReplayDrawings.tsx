@@ -60,6 +60,9 @@ export interface DrawingTools {
   cancelNote: () => void;
   noteProblem: string | null;
   problem: string | null;
+  // the selected drawing, and a change to it saved (the position tool's lots)
+  selected: Drawing | null;
+  update: (d: Drawing) => void;
 }
 
 // A new position tool's stop distance: the mean bid range of the last 20 bars, in points
@@ -315,6 +318,7 @@ export function useDrawingTools(opts: {
   return {
     tool, setTool, magnet, toggleMagnet: () => setMagnet((m) => !m), selectedId, note, setNoteText, commitNote, cancelNote,
     noteProblem, problem: localProblem ?? store.problem,
+    selected: store.drawings.find((d) => d.id === selectedId) ?? null, update: replace,
   };
 }
 
