@@ -14,6 +14,34 @@ npx nx test research-agent         # pytest (RUN_DB_TESTS=true adds the database
 npx nx serve research-agent        # uvicorn on :3007
 ```
 
+## Chat history
+
+Chats like ChatGPT/Claude (plan and decisions: `docs/plans/research-chat.md`): conversations, messages and sections per
+user in schema `research_chat`, LangGraph's Postgres checkpointer with thread_id = the conversation id, and answers
+streamed as Server-Sent Events with Stop. Routes (all JWT, owner-scoped, another user's chat or section is a 404):
+
+| Route | What |
+|---|---|
+| `GET /chats?view=recent\|pinned\|archived\|section&section=<id>\|none&cursor=` | 20 a page, keyset on (updated_at, id) |
+| `POST /chats` `{question, sectionId?}` | SSE: a new chat from its first question (auto title, no LLM call) |
+| `POST /chats/{id}/messages` `{question}` | SSE: the next question |
+| `GET /chats/{id}`, `GET /chats/{id}/messages?before=` | the chat and its latest 50 messages, older ones |
+| `PATCH /chats/{id}` `{title?, pinned?, archived?, sectionId?}` | title 1-60 code points, checked on the server |
+| `DELETE /chats/{id}` | messages and checkpoints in one transaction |
+| `GET/POST /sections`, `PATCH/DELETE /sections/{id}` | names 1-40, at most 50; deleting one keeps its chats |
+| `GET /search?q=&cursor=` | full text over titles and messages, archived chats included and labelled |
+
+SSE events: `start`, `progress`, `delta` (the verified answer only), `done`. Stop (the client aborting, or going
+away) cancels the LLM call; the answer is saved `stopped`. One quota count per question, stopped or not. Bodies
+are capped at 16 KiB, questions at 500 code points.
+
+```sh
+npx ts-node --transpile-only tools/ops/create-research-chat-db-user.ts   # RESEARCH_CHAT_DB_USER/_PASS (bootstrap step)
+RUN_DB_TESTS=true npx nx test research-agent --skip-nx-cache   # chat suites in <DB_NAME>_research_test
+.venv/Scripts/python.exe scripts/record_chat_fixtures.py       # the chat page's fixtures (no LLM quota)
+npm run sse:caddy-check                                        # SSE through the production Caddy (from the repo root)
+```
+
 ## Recreate research demo data
 
 Two permanent dev users (`research_demo`, `research_demo_2`, role TRADER) own real backtest runs made

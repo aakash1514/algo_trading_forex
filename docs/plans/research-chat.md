@@ -58,7 +58,7 @@ New modules:
 
 | File | What |
 |---|---|
-| `chat_db.py` | async `psycopg_pool.AsyncConnectionPool` as the chat login, `search_path=research_chat`, `autocommit` (what the saver needs); refuses to start as `DB_USER`/`RESEARCH_DB_USER`/`ML_DB_USER` |
+| `chat_db.py` | `psycopg_pool.ConnectionPool` (sync, see D14) as the chat login, `search_path=research_chat`, `autocommit` (what the saver needs); refuses to start as `DB_USER`/`RESEARCH_DB_USER`/`ML_DB_USER` |
 | `chat_text.py` | title and section-name rules (1-60 / 1-40 code points after trim; no `Cc`, `Cf`, `Cs`, `Co`, `Cn`, `Zl`, `Zp`, and no invisible fillers U+115F, U+1160, U+3164, U+FFA0); `auto_title(question)` (whitespace collapsed, disallowed characters dropped, first 60 code points; no LLM call) |
 | `chat_store.py` | every SQL statement for chats, sections, messages and search. Every function takes the user id first and scopes in the SQL (`WHERE id = %s AND user_id = %s`); a miss is `NotFound` -> 404. Delete = one transaction: messages, conversation, and the thread's rows in `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`. Sections: max 50 per user under `pg_advisory_xact_lock` (no race past 50). Keyset paging `(updated_at DESC, id DESC)`, 20 a page, opaque base64url cursor |
 | `chat_api.py` | the routes (below), exact-key pydantic bodies (`extra="forbid"`) |
@@ -197,8 +197,8 @@ Each fault is planted by hand, the named test must fail, then the fault is rever
 | delete leaves messages or checkpoints | `test_chat_stream_db.py::test_delete_removes_messages_and_checkpoints` |
 | 61-char title accepted | `test_chat_text.py` + `test_chat_db.py::test_rename_validates_on_the_server` |
 | deleting a section deletes its chats | `test_chat_db.py::test_deleting_a_section_keeps_its_chats` |
-| Stop doesn't cancel the server-side LLM call | `test_chat_stream.py::test_disconnect_cancels_the_llm_call` |
-| quota counted twice for one streamed answer | `test_chat_stream.py::test_quota_counted_once_per_question` |
+| Stop doesn't cancel the server-side LLM call | `test_chat_stream_db.py::test_disconnect_cancels_the_llm_call` |
+| quota counted twice for one streamed answer | `test_chat_stream_db.py::test_quota_counted_once_per_question` |
 | another chat's messages sent to the LLM | `test_chat_stream_db.py::test_llm_sees_only_this_chats_history` |
 | search returns another user's messages | `test_chat_db.py::test_search_is_owner_scoped` |
 
@@ -227,5 +227,46 @@ Each fault is planted by hand, the named test must fail, then the fault is rever
   ordered like the list (`updated_at DESC, id DESC`), snippet plain text (`ts_headline` without markup).
 - **D11** Deleting a chat while an answer runs in it is refused (409, "Stop the answer first").
 - **D12** Sections and chat titles count Unicode code points (as the replay titles and the question limit).
+- **D14** Sync psycopg, not async: psycopg's async mode can't run on Windows' Proactor event loop, which the MCP
+  stdio client needs for its child process. The chat store is sync (FastAPI runs its routes in its thread pool,
+  the stream calls it through `asyncio.to_thread`), and the checkpointer is LangGraph's own sync `PostgresSaver`
+  with its async methods running the sync ones in a thread (`checkpointer.py`; `drain()` waits for a write a
+  cancelled answer left running). Same behaviour on Linux.
+- **D15** The old single-question Research page (`ResearchClient`) is replaced by the chat page; `POST /ask`, its
+  RTK endpoint and the eval stay (the eval measures the same agent graph a chat's first question runs).
+- **D16** Search and the chat API answer in camelCase (as the other ForexEdge REST APIs); the nested `report`
+  keeps the `/ask` shape (snake_case).
 - **D13** Deploying needs `RESEARCH_CHAT_DB_USER`/`RESEARCH_CHAT_DB_PASS` in the host's `.env.prod` before
   this merges (deploy.yml runs on every push to main); see the PR's deploy note.
+
+## 8. As built
+
+- Groups 1-7 committed as planned; the frontend's component tests use real chat bodies recorded by
+  `apps/research-agent/scripts/record_chat_fixtures.py` (the real app in-process against the dev DB, the real MCP
+  tools, recorded LLM transcripts replayed: no quota).
+- Caddy: `npm run sse:caddy-check` runs the pinned `caddy:2.10.2-alpine` with the production Caddyfile and an SSE
+  upstream sending one event a second. Result: every event arrives as it is sent (0.0 s, 1.0 s, ... 4.0 s), with and
+  without `Accept-Encoding`, for 30-byte and 2 KB events, and with or without `no-transform`: `reverse_proxy` flushes
+  `text/event-stream` at once and the site-wide `encode` leaves it uncompressed. No Caddyfile change (a comment only).
+- Live check through real uvicorn and the real model: progress events arrived over ~9 s, the verified answer then
+  streamed and was saved `complete`; a client that disconnected after the first progress event left the row
+  `stopped`; both chats deleted (204).
+
+- Eval (once, at the end): Run 4 **10/10** (types 10/10, 39,227 tokens, 0 HTTP 429s) vs 8/10, 9/10, 9/10 before
+  (`docs/validation/research-agent-eval.md`). It runs `ResearchAgent.ask`, the same graph a chat's first question runs.
+
+### Planted faults (each failed with the fault, passed after the revert)
+
+| Fault | Test | Planted | Reverted |
+|---|---|---|---|
+| another user's chat readable (get) | `test_chat_db::test_other_users_chat_is_404` | 1 failed | pass |
+| ... (list) | `test_chat_db::test_list_is_owner_scoped` | 1 failed | pass |
+| ... (search) / search returns another user's messages | `test_chat_db::test_search_is_owner_scoped` | 1 failed | pass |
+| ... (stream-continue) | `test_chat_stream_db::test_continue_other_users_chat_is_404` | 1 failed | pass |
+| delete leaves checkpoints | `test_chat_stream_db::test_delete_removes_messages_and_checkpoints` | 1 failed | pass |
+| delete leaves messages | same | 1 failed | pass |
+| 61-char title accepted | `test_chat_text` (4) + `test_chat_db::test_rename_validates_on_the_server` | 5 failed | pass |
+| deleting a section deletes its chats | `test_chat_db::test_deleting_a_section_keeps_its_chats` | 1 failed | pass |
+| Stop doesn't cancel the server-side LLM call | `test_chat_stream_db::test_disconnect_cancels_the_llm_call` | 1 failed (60 s timeout) | pass |
+| quota counted twice | `test_chat_stream_db::test_quota_counted_once_per_question` | 1 failed (a first plant referenced an undefined name, was swallowed by the error handler and passed; replaced by a real double count) | pass |
+| another chat's messages sent to the LLM (thread_id = user id) | `test_chat_stream_db::test_llm_sees_only_this_chats_history` | 1 failed | pass |

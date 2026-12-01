@@ -222,7 +222,7 @@ def main() -> None:
         for s in sections:
             assert c.delete(f"{BASE}/sections/{s}", headers=h).status_code == 204
 
-    (OUT / "manifest.json").write_text(json.dumps(rec.manifest, indent=2) + "\n", encoding="utf-8")
+    (OUT / "manifest.json").write_bytes((json.dumps(rec.manifest, indent=2) + chr(10)).encode())
     print(f"wrote {len(rec.manifest)} fixtures and manifest.json to {OUT}")
 
 

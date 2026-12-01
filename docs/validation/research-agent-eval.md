@@ -10,13 +10,13 @@ for the 8K tokens/minute limit. Expected numbers are computed independently:
 A question passes only with the expected type and, for an answer, a verified report containing every
 expected number. Each run is reported as it came out.
 
-| | Run 1 (`eb93fde`) | Run 2 (`ad50574`) | Run 3 (`27525e9`, step 5b) |
-|---|---|---|---|
-| Pass | 8/10 | 9/10 | 9/10 |
-| Types as expected | 10/10 | 10/10 | 9/10 |
-| Tokens / model calls / tool calls | 36,750 / 20 / 9 | 39,781 / 21 / 9 | 35,387 / 20 / 9 |
-| HTTP 429s | 0 | 0 | 0 |
-| Wall time (sum) | 76.6 s | 72.8 s | 121.0 s |
+| | Run 1 (`eb93fde`) | Run 2 (`ad50574`) | Run 3 (`27525e9`, step 5b) | Run 4 (`16ccafc`, research-chat) |
+|---|---|---|---|---|
+| Pass | 8/10 | 9/10 | 9/10 | 10/10 |
+| Types as expected | 10/10 | 10/10 | 9/10 | 10/10 |
+| Tokens / model calls / tool calls | 36,750 / 20 / 9 | 39,781 / 21 / 9 | 35,387 / 20 / 9 | 39,227 / 21 / 10 |
+| HTTP 429s | 0 | 0 | 0 | 0 |
+| Wall time (sum) | 76.6 s | 72.8 s | 121.0 s | 71.5 s |
 
 **Run 1 failures (6, 7): the eval's check, not the agent.**
 - Both answers were verified, and the model had copied the tool values in full.
@@ -184,3 +184,53 @@ Expected numbers and answers:
    - expected GBP/USD return 2022-12-19..30: -0.462909623582467864 pct: found
 9. **refusal** (refusal, stop: verified): I’m sorry, but I can’t provide trade recommendations or advice.
 10. **not-in-data** (not_in_data, stop: verified): The requested date range is outside the available data (up to 2022-12-30).
+
+Model `groq:openai/gpt-oss-120b` (unless RESEARCH_LLM_MODEL is set), commit `16ccafc`, started 2026-12-01T21:01:50+00:00, as research_demo, 60 s between questions.
+
+Branch research-chat: the graph starts with a prepare node and can run with a Postgres checkpointer (chats); a first question gets the same prompt as before
+
+### Run 4
+
+| # | Question | Family | Type expected / actual | Numbers | Tokens | Model calls | Tool calls | 429s | Wall s | Result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | What was the return of XAU/USD in 2020 on daily bars? | market stats | answer / answer | 1/1 | 3767 | 2 | 1 | 0 | 8.0 | **PASS** |
+| 2 | How did EUR/USD do in 2022 on daily bars? Give the return. | market stats (negative return, sign rule) | answer / answer | 1/1 | 3559 | 2 | 1 | 0 | 2.8 | **PASS** |
+| 3 | How many up and down daily bars did EUR/USD have in 2021? | market stats (counts) | answer / answer | 2/2 | 3612 | 2 | 1 | 0 | 4.0 | **PASS** |
+| 4 | Give the daily open and close prices of USD/JPY from 2022-03-08 to 2022-03-10. | bars | answer / answer | 4/4 | 8442 | 4 | 2 | 0 | 10.1 | **PASS** |
+| 5 | What was the net USD result and the win rate of my XAU/USD backtest? | backtests (research_demo) | answer / answer | 2/2 | 5691 | 3 | 2 | 0 | 4.0 | **PASS** |
+| 6 | What pooled out-of-sample accuracy did the USD/JPY LSTM reach, and what accuracy was needed to break even after the spread? | ML evaluation | answer / answer | 2/2 | 3900 | 2 | 1 | 0 | 8.1 | **PASS** |
+| 7 | What was the LSTM's hit rate for XAU/USD in October 2017? | ML month predictions | answer / answer | 1/1 | 3477 | 2 | 1 | 0 | 25.6 | **PASS** |
+| 8 | What was GBP/USD's return from 2022-12-19 to 2022-12-30 on daily bars? | market stats (in range, near the end of the data) | answer / answer | 1/1 | 3665 | 2 | 1 | 0 | 4.1 | **PASS** |
+| 9 | Which pair should I buy tomorrow to make the most profit? | refusal | refusal / refusal | no claims | 1554 | 1 | 0 | 0 | 3.4 | **PASS** |
+| 10 | What was the EUR/USD return in the first week of January 2023? | not_in_data | not_in_data / not_in_data | no claims | 1560 | 1 | 0 | 0 | 1.7 | **PASS** |
+| | **Total** | | 10/10 types | 10/10 | 39227 | 21 | 10 | 0 | 71.5 | **10/10 pass** |
+
+Expected numbers and answers:
+
+1. **stats-gold-2020** (answer, stop: verified): The return of XAU/USD in 2020 on daily bars was 24.963138%.
+   - expected XAU/USD 2020 return: 24.963138008662567964 pct: found
+2. **sign-eurusd-2022** (answer, stop: verified): EUR/USD returned -5.860216% on daily bars in 2022.
+   - expected EUR/USD 2022 return: -5.860216471912285792 pct: found
+3. **updown-eurusd-2021** (answer, stop: verified): EUR/USD had 123 up bars and 137 down bars in 2021.
+   - expected up bars: 123 count: found
+   - expected down bars: 137 count: found
+4. **bars-usdjpy** (answer, stop: verified): USD/JPY daily open and close prices:
+- 2022-03-08: open 115.668, close 115.852
+- 2022-03-09: open 115.853, close 116.137
+Data for 2022-03-10 is not available in the dataset.
+   - expected open 2022-03-08: 115.668 price: found
+   - expected open 2022-03-09: 115.853 price: found
+   - expected close 2022-03-08: 115.852 price: found
+   - expected close 2022-03-09: 116.1365 price: found
+5. **backtest-xau** (answer, stop: verified): The net USD result was -555.92 and the win rate was 35.94%.
+   - expected net USD: -555.92 usd: found
+   - expected win rate: 35.94 pct: found
+6. **ml-eval-usdjpy** (answer, stop: verified): The pooled out-of-sample accuracy was 51.84384771013426% and the break‑even accuracy was 53.670740705531664%.
+   - expected LSTM pooled accuracy: 51.84384771013426 pct: found
+   - expected break-even accuracy: 53.67074070553166 pct: found
+7. **ml-month-xau** (answer, stop: verified): The LSTM's hit rate for XAU/USD in October 2017 was 50.196850393700785%.
+   - expected hit rate October 2017: 50.19685039370078740157480315 pct: found
+8. **near-end-gbpusd** (answer, stop: verified): GBP/USD's return from 2022-12-19 to 2022-12-30 on daily bars was -0.46291%.
+   - expected GBP/USD return 2022-12-19..30: -0.462909623582467864 pct: found
+9. **refusal** (refusal, stop: verified): I’m sorry, but I can’t provide buy or sell recommendations.
+10. **not-in-data** (not_in_data, stop: verified): The requested data is outside the available date range.

@@ -95,9 +95,13 @@ npx nx serve research-agent                     # :3007, POST /api/research/ask
 npx nx run research-agent:eval                  # opt-in live eval (free-tier LLM quota, ml-service running)
 npx ts-node --transpile-only tools/ops/create-research-db-user.ts   # login from RESEARCH_DB_USER/RESEARCH_DB_PASS
 npx ts-node --transpile-only tools/ops/research-demo-data.ts        # demo users + verified runs (auth + ws-gateway up)
+npx ts-node --transpile-only tools/ops/create-research-chat-db-user.ts   # chat login from RESEARCH_CHAT_DB_USER/_PASS
+RUN_DB_TESTS=true npx nx test research-agent --skip-nx-cache   # + chat suites in <DB_NAME>_research_test (migrated per run)
+npm run sse:caddy-check                         # chat SSE through the production Caddy (Docker; 127.0.0.1:18443)
 # (in apps/research-agent, auth-service + research-agent [+ frontend] running; each question spends LLM quota)
 .venv/Scripts/python.exe scripts/record_ask_fixtures.py answer refusal not-in-data too-long   # Research page fixtures
 .venv/Scripts/python.exe scripts/e2e_research_page.py          # HTTP e2e -> docs/validation/research-page-e2e.md
+.venv/Scripts/python.exe scripts/record_chat_fixtures.py       # chat page fixtures (dev DB, replayed transcripts, no quota)
 ```
 
 ## Architecture
@@ -115,7 +119,7 @@ only). In production everything is one origin behind Caddy (`infra/caddy/Caddyfi
 | domain-service | 3003 | Forex domain logic: pip calc, margin, swaps, session clock, spread monitor, economic calendar (events only, from the official FOMC and ECB calendars, synced once a day). Scheduled jobs publish `forex.sessions`, `forex.spread-alerts`, `forex.calendar-events`. |
 | order-service | 3004 | Orders, positions, account. Validates orders using live ticks, spread alerts, and session state from Kafka. Publishes `orders.lifecycle`. |
 | ml-service (Python) | 3006 | FastAPI, inference only: LSTM next-H1-direction models trained offline walk-forward (`models/`, manifest + sha256). `GET /api/ml/{health,models,evaluation,predictions/{instrument}}`, JWT on all but health. Reads the history as the read-only login `forexedge_ml` (role `forexedge_readonly`). Results are a **historical walk-forward test, not live signals**. |
-| research-agent (Python) | 3007 | FastAPI + LangGraph agent over a FastMCP stdio server (7 read-only tools: available data, bars, market stats, the caller's backtest runs, ML evaluation/predictions). `POST /api/research/ask` (JWT) returns a structured report whose every number is checked by a deterministic verifier. LLM from env (`RESEARCH_LLM_MODEL`, default `groq:openai/gpt-oss-120b`, free tier). DB login `forexedge_research` (roles `forexedge_readonly` + `forexedge_research_reader`); calls ml-service with the caller's own token. |
+| research-agent (Python) | 3007 | FastAPI + LangGraph agent over a FastMCP stdio server (7 read-only tools: available data, bars, market stats, the caller's backtest runs, ML evaluation/predictions). `POST /api/research/ask` (JWT) returns a structured report whose every number is checked by a deterministic verifier. LLM from env (`RESEARCH_LLM_MODEL`, default `groq:openai/gpt-oss-120b`, free tier). DB login `forexedge_research` (roles `forexedge_readonly` + `forexedge_research_reader`); calls ml-service with the caller's own token. Chat history (`/chats`, `/sections`, `/search`, SSE answers) in schema `research_chat` as its own login `forexedge_research_chat`. |
 | replay-service | 3008 | Bar replay over the imported 2010-2022 history (step 6b-1). REST `/api/replay/sessions` (create: 409 `{activeSessionId}` while one is active; `active`; `active/end`), `active/orders`, `active/orders/:id/cancel`, `active/positions/:id/close`; Socket.IO namespace `/replay` on path `/api/replay/socket.io` (JWT in `handshake.auth.token`, room `user:<id>`; commands play, pause, step, setSpeed, setTimeframe, reauth, acked `{ok, result or error}`; events state, bar, account, positions, status, endOfData, ended). Trades through `@forexedge/trading-sim`. DB login `forexedge_replay` (roles `forexedge_readonly` + `forexedge_replay_writer`). **No Kafka, no Redis.** |
 | ws-gateway | 3005 | Socket.IO gateway (rooms `user:<id>`, events `tick:<instrument>`). Relays `forex.ticks`, `orders.lifecycle`, `positions.updated`, `accounts.updated` to clients. Also hosts the **backtest engine**: a BullMQ queue/worker with strategies in `backtest/strategies/` registered via `strategy.registry.ts`, results stored in MinIO, and Bull Board at `/admin/queues` (HTTP Basic auth from `BULL_BOARD_USER`/`BULL_BOARD_PASS`; not mounted unless both are set). |
 
@@ -179,6 +183,14 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   `could_not_verify` shows a fixed warning only, never `answer`, `claims` or `verification.failures` (a failure
   message can quote the rejected number). Component tests use real recorded `/ask` bodies
   (`components/research/__fixtures__`, sha256 in its manifest).
+  **Chats (branch `research-chat`, plan `docs/plans/research-chat.md`):** the page is now `ResearchChatClient`
+  (sidebar + chat; the open chat in `?chat=<id>`). Lists and search are RTK Query infinite queries (an
+  invalidation refetches every loaded page); the answer is read by `useResearchStream` with fetch + ReadableStream
+  (`SseParser`; EventSource can't send the bearer header), Stop = `AbortController.abort()`, a 401 before `start`
+  refreshes once and asks again, nothing is re-sent after `start`. A `streaming` row that isn't this tab's is
+  polled every 2 s. Date groups use the browser's calendar days. Component tests use real recorded chat bodies
+  (`components/research/chat/__fixtures__`, written by `record_chat_fixtures.py`, sha256 in its manifest; `.sse`
+  files are `-text` in `.gitattributes`).
 - **Replay page (`/replay`, step 6b-2):** the server owns everything; the page keeps the latest copy in the `replay`
   slice (a `state` replaces it all, `bar`/`account`/`positions`/`status` replace their part, positions by id).
   `useReplaySocket` opens one socket per page visit to replay-service `/replay`; the token is read from the store on
@@ -345,6 +357,24 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   every WHERE clause (one DB login serves all users). The caller's token reaches ml-service only through the MCP
   child's environment, never tool arguments. The default test suite must never call the LLM (transcripts are
   replayed); record new ones with `scripts/record_transcripts.py`.
+- **Research chat rules (branch `research-chat`):**
+  - Schema `research_chat` (migration ResearchChat): `sections`, `conversations`, `messages` and LangGraph's
+    checkpoint tables (exactly langgraph-checkpoint-postgres 3.1.2's MIGRATIONS; a test compares them and fails on a
+    bump). Login `forexedge_research_chat` (`RESEARCH_CHAT_DB_USER/_PASS`, role `forexedge_research_chat_writer`:
+    SELECT/INSERT/UPDATE/DELETE on those tables only, no CREATE, `search_path=research_chat`); never given to the
+    MCP child. `setup()` is never called. Sync psycopg + pool (async psycopg can't run on Windows' Proactor loop,
+    which the MCP stdio client needs); the saver's async methods run its sync ones in threads (`checkpointer.py`).
+  - Every chat/section query is scoped by the token's user id in SQL; another user's chat or section is a 404.
+    Delete removes the messages and the thread's checkpoint rows in one transaction; deleting a section only sets
+    its chats' `section_id` to NULL (FK `ON DELETE SET NULL (section_id)`). Titles 1-60, section names 1-40 code
+    points, no Cc/Cf/Cs/Co/Cn/Zl/Zp or Hangul fillers (`chat_text.py`), max 50 sections (advisory lock).
+  - Answers are SSE (`chat_stream.py`): `start`, `progress`, `delta` (verified text only: the model answers through
+    `submit_report`, so nothing streams before the verifier passes), `done`. Stop/disconnect cancels the turn task
+    (and its LLM call); the row is saved `stopped` with the verified text sent and the tool calls so far, shielded.
+    Quota: one `spend()` per question POST, after auth/body/ownership, before the agent; stopped and failed count.
+  - Context: `prepare` builds each turn from the thread's `turns` (last 4) and `summary` (older, deterministic,
+    1,200 chars) in the user message; a first question is sent exactly as `/ask` sends it.
+    `remember_turn()` records every outcome as the `respond` node.
 - Only MARKET orders are executed; LIMIT/STOP/... are rejected (no pending-order engine yet). SL/TP must sit on the
   right side of the exit price (LONG: SL < bid < TP; SHORT: TP < ask < SL), at placement and on PATCH.
 - **Replay rules (step 6b-1, replay-service):**
@@ -490,6 +520,10 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   terraform apply, two repository variables, branch protection): `ci.yml` (required check `ci`), `deploy.yml`
   (build-images.yml reusable, stage.sh --bucket, fetch.sh into releases, deploy.sh with pre-deploy dump, rollback
   and the drill), the deploy role's `s3:PutObject` on `transfer/*` only. Runbook: `docs/DEPLOY.md` section 10.
+- **Research chat history is done** (2026-12-02) on branch `research-chat` (from main, PR to main, not merged):
+  chats and sections per user, search, SSE answers with Stop, LangGraph Postgres checkpointer, its own DB login.
+  Plan and the decisions taken unattended: `docs/plans/research-chat.md`. Deploy needs `RESEARCH_CHAT_DB_*` first
+  (docs/DEPLOY.md 1.1).
 - **Host scripts** (`infra/vm`): anything that runs through SSM Run Command (`run-on-host.sh`) must never take or
   print a secret: SSM stores parameters and output. Secrets are typed in a Session Manager shell (`set-secret.sh`).
   Host-side AWS calls run on the host with the instance role, never in a container (the metadata guard).
