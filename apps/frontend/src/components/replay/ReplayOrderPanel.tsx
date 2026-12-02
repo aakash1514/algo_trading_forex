@@ -14,11 +14,21 @@ const LABEL = 'block text-[9px] text-terminal-muted uppercase tracking-wider mb-
 
 export type OrderSide = 'BUY' | 'SELL';
 
-// What the keyboard shortcuts (B/S) may do with the form: choose the side and put the
-// cursor in Lots. There is deliberately no way to submit from outside: an order is
-// placed only by clicking the form's own button.
+// What the keyboard shortcuts (B/S) and the chart's position tool may do with the form:
+// choose the side (and, from the tool, fill lots, stop loss and take profit) and put the
+// cursor in Lots. There is deliberately no way to submit from outside: an order is placed
+// only by clicking the form's own button.
 export interface OrderPanelHandle {
   prepare: (side: OrderSide) => void;
+  prepareFrom: (order: PreparedOrder) => void;
+}
+
+// What the position tool hands over: values as the form's fields show them (text)
+export interface PreparedOrder {
+  side: OrderSide;
+  lots: string;
+  stopLoss: string;
+  takeProfit: string;
 }
 
 // A market order at the replay clock. The prices shown are the clock minute's close
@@ -44,6 +54,15 @@ export function ReplayOrderPanel({ ref }: { ref?: Ref<OrderPanelHandle> }) {
       chooseSide(s);
       lotsRef.current?.focus();
       lotsRef.current?.select();
+    },
+    prepareFrom(order: PreparedOrder) {
+      chooseSide(order.side);
+      setLots(order.lots);
+      setStopLoss(order.stopLoss);
+      setTakeProfit(order.takeProfit);
+      setProblem(null);
+      setPlaced(false);
+      lotsRef.current?.focus();
     },
   }), [chooseSide]);
   const clock = session?.clockTime;

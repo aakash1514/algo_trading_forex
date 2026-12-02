@@ -34,9 +34,19 @@ run('migration ReplaySessionsList (real DB)', () => {
     await db?.drop();
   });
 
-  it('is the last migration, and reverting it restores the one-active index', async () => {
-    const [last] = await db.dataSource.query(`SELECT name FROM migrations ORDER BY id DESC LIMIT 1`);
-    expect(last.name).toBe('ReplaySessionsList1792900000000');
+  // Newer migrations (ReplayIndicators, ...) are undone first, down to this one
+  const lastMigration = async (): Promise<string> =>
+    (await db.dataSource.query(`SELECT name FROM migrations ORDER BY id DESC LIMIT 1`))[0]?.name;
+
+  const undoNewerThanThis = async () => {
+    for (let i = 0; i < 20 && (await lastMigration()) !== 'ReplaySessionsList1792900000000'; i += 1) {
+      await db.dataSource.undoLastMigration({ transaction: 'each' });
+    }
+    expect(await lastMigration()).toBe('ReplaySessionsList1792900000000');
+  };
+
+  it('reverting it (after any newer one) restores the one-active index', async () => {
+    await undoNewerThanThis();
     await db.dataSource.undoLastMigration({ transaction: 'each' });
     const names = await indexes();
     expect(names).toContain('replay_sessions_one_active_per_user');
@@ -111,6 +121,7 @@ run('migration ReplaySessionsList (real DB)', () => {
   });
 
   it('refuses to revert while a user has two unended sessions', async () => {
+    await undoNewerThanThis();
     await expect(db.dataSource.undoLastMigration({ transaction: 'each' })).rejects.toThrow(/more than one unended replay session/);
     expect(await indexes()).toContain('replay_sessions_one_playing_per_user');
   });

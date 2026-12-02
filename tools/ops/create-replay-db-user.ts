@@ -1,6 +1,6 @@
 // Creates (or re-passwords) replay-service's database login, a member of
 // forexedge_readonly (the history, its scale and coverage, instruments; migration
-// ReadOnlyRole) and forexedge_replay_writer (SELECT, INSERT, UPDATE on the replay_*
+// ReadOnlyRole) and forexedge_replay_writer (SELECT, INSERT, UPDATE, DELETE on the replay_*
 // tables; migration ReplayTables). The name and password come from .env
 // (REPLAY_DB_USER, REPLAY_DB_PASS); the password is never printed. Then it connects
 // as that login and checks what it can and can't read or write: the history and the
@@ -30,6 +30,11 @@ const ALLOWED = [
   // a user deletes an ENDED session with its positions (migration ReplaySessionsList)
   `DELETE FROM replay_positions WHERE false`,
   `DELETE FROM replay_sessions WHERE false`,
+  // a session's saved indicators (migration ReplayIndicators)
+  `SELECT count(*)::int AS n FROM replay_session_indicators`,
+  `INSERT INTO replay_session_indicators SELECT * FROM replay_session_indicators WHERE false`,
+  `UPDATE replay_session_indicators SET version = version WHERE false`,
+  `DELETE FROM replay_session_indicators WHERE false`,
 ];
 
 const REPLAY_DENIED = [

@@ -9,7 +9,7 @@ export const SESSIONS_PAGE_SIZE = 20;
 // Tables whose rows belong to one replay session (an FK to replay_sessions). Deleting a
 // session deletes their rows first, in the same transaction; a DB test fails when a table
 // with such an FK is missing here (future indicators, drawings, ...).
-export const REPLAY_SESSION_CHILD_TABLES = ['replay_positions'] as const;
+export const REPLAY_SESSION_CHILD_TABLES = ['replay_positions', 'replay_session_indicators', 'replay_session_drawings'] as const;
 
 // One row of "My replays"
 export interface SessionListItem {

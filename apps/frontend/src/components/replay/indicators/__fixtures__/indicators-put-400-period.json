@@ -1,0 +1,1 @@
+{"message":["indicators[0].settings.period: must be a whole number from 1 to 500"],"error":"Bad Request","statusCode":400}

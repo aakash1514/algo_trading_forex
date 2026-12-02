@@ -97,8 +97,13 @@ run('no future data (real app, real minutes, H4 and D1 boundaries)', () => {
     await ok('setTimeframe', { timeframe: '4h' });         // H4 14:00, complete at 17:59
     await ok('setTimeframe', { timeframe: '15m' });
     await ok('setSpeed', { speedMs: 500 });
+    const barsBefore = a.events.filter((e) => e.event === 'bar').length;
     await ok('play');                                      // 15m bars from 18:00 (across the 18:00 H4 boundary)
-    await sleep(2_300);
+    // three played bars, however long each step takes: a fixed sleep counted fewer under
+    // parallel load (each bar is a DB transaction; 5 bars instead of >= 6 once, BACKLOG 17)
+    for (const until = Date.now() + 30_000; a.events.filter((e) => e.event === 'bar').length < barsBefore + 3; await sleep(50)) {
+      if (Date.now() > until) throw new Error('fewer than 3 bars played within 30 s');
+    }
     await ok('pause');
     await ok('setTimeframe', { timeframe: '4h' });         // H4 18:00, unfinished
     await ok('step');                                      // H4: to 21:59

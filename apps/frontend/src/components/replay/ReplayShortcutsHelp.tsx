@@ -7,7 +7,8 @@ export const REPLAY_SHORTCUTS: readonly [string, string][] = [
   ['↑ / ↓', 'Faster / slower'],
   ['B / S', 'Order form with Buy / Sell chosen (you still confirm)'],
   ['?', 'Show / hide this list'],
-  ['Esc', 'Close this list or the End-session question'],
+  ['Delete', 'Remove the selected drawing'],
+  ['Esc', 'Cancel the drawing tool, or close this list or the End-session question'],
 ];
 
 // The keyboard shortcuts, over the chart's corner. Not a modal dialog: the keys keep
@@ -30,6 +31,7 @@ export function ReplayShortcutsHelp({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
       <p className="mt-2 text-[11px] text-terminal-muted">Keys do nothing while you type in a field or a command is running.</p>
+      <p className="mt-1 text-[11px] text-terminal-muted">Replay keys are off while a drawing tool is active or a note is being edited.</p>
     </section>
   );
 }

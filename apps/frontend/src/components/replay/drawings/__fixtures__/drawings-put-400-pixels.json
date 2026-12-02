@@ -1,0 +1,1 @@
+{"message":["drawings[0].a.time: must be whole UTC seconds from 2000-01-01 to 2099-12-31"],"error":"Bad Request","statusCode":400}

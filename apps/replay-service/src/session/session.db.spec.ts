@@ -61,7 +61,12 @@ run('replay sessions (real DB, real history, replay login)', () => {
       await expect(db.replay.query(sql)).rejects.toMatchObject({ code: '42501' });
     }
     // an ENDED session is deleted with its positions (migration ReplaySessionsList)
-    for (const sql of ['DELETE FROM replay_positions WHERE false', 'DELETE FROM replay_sessions WHERE false']) {
+    // and a session's saved indicators are read and written (migration ReplayIndicators)
+    for (const sql of [
+      'DELETE FROM replay_positions WHERE false', 'DELETE FROM replay_sessions WHERE false',
+      'SELECT 1 FROM replay_session_indicators', 'INSERT INTO replay_session_indicators SELECT * FROM replay_session_indicators WHERE false',
+      'UPDATE replay_session_indicators SET version = version WHERE false', 'DELETE FROM replay_session_indicators WHERE false',
+    ]) {
       await expect(db.replay.query(sql)).resolves.toBeDefined();
     }
   });
