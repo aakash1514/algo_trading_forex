@@ -1,0 +1,61 @@
+{
+  "commit": "e6309e8",
+  "fixtures": {
+    "indicators-get-200-empty": {
+      "file": "indicators-get-200-empty.json",
+      "what": "GET /sessions/:id/indicators of a new session",
+      "status": 200,
+      "recorded_at": "2026-11-27T08:27:11.922Z",
+      "sha256": "145bceecc6d27469cbc7c8910627245968c9887e1f654e46441e90a5138a6c20"
+    },
+    "indicators-put-200": {
+      "file": "indicators-put-200.json",
+      "what": "PUT an EMA 20 and an RSI 14 from version 0",
+      "status": 200,
+      "recorded_at": "2026-11-27T08:27:12.129Z",
+      "sha256": "e9e892629249a7606bf24ab5cf6c7c1472ccbcc4454ca2d642dc826c99c89fe7"
+    },
+    "indicators-get-200-saved": {
+      "file": "indicators-get-200-saved.json",
+      "what": "GET after the save",
+      "status": 200,
+      "recorded_at": "2026-11-27T08:27:12.166Z",
+      "sha256": "00cbd0b54a80fd96481cb86a36903319f2af3c23791e85ff9fb10ef21c5f190f"
+    },
+    "indicators-put-400-period": {
+      "file": "indicators-put-400-period.json",
+      "what": "PUT with an EMA period of 0",
+      "status": 400,
+      "recorded_at": "2026-11-27T08:27:12.181Z",
+      "sha256": "13d8150feae7b8adb618214c95486fcab27172b7841f497b7dd917c429ad0eb7"
+    },
+    "indicators-put-400-type": {
+      "file": "indicators-put-400-type.json",
+      "what": "PUT with an unknown type (VWAP)",
+      "status": 400,
+      "recorded_at": "2026-11-27T08:27:12.190Z",
+      "sha256": "db34577128abf718f29f9a282517fe28895ad0635387d8002bdd9120e8d07486"
+    },
+    "indicators-put-409-stale": {
+      "file": "indicators-put-409-stale.json",
+      "what": "PUT from version 0 after version 1 was saved (another tab)",
+      "status": 409,
+      "recorded_at": "2026-11-27T08:27:12.288Z",
+      "sha256": "18f764bf0ecfb1cc9a8abf115749091a1e644928cb46793e02c6cc56a1801cf7"
+    },
+    "indicators-get-404": {
+      "file": "indicators-get-404.json",
+      "what": "GET for a session that is not the user's",
+      "status": 404,
+      "recorded_at": "2026-11-27T08:27:12.313Z",
+      "sha256": "53257d7707bc29a6e44446368b4c7681ece615ecc8a278104222b5988b948b20"
+    },
+    "indicators-put-200-hidden": {
+      "file": "indicators-put-200-hidden.json",
+      "what": "PUT with the EMA hidden from version 1",
+      "status": 200,
+      "recorded_at": "2026-11-27T08:27:12.445Z",
+      "sha256": "edcaf72acc9b0ff35450c39f76ea337f94b2659040869857c468cb174afa6067"
+    }
+  }
+}

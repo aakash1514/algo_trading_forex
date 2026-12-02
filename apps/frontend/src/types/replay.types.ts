@@ -7,6 +7,7 @@ export type PauseReason = (typeof PAUSE_REASONS)[number];
 
 export interface ReplaySession {
   id: string;
+  title: string;               // the user's title, or the auto name 'EUR/USD · 1m · 2022-03-16'
   instrument: string;          // 'EUR_USD'
   startTime: string;
   clockTime: string;           // the last processed M1 minute (UTC)
@@ -20,9 +21,12 @@ export interface ReplaySession {
   createdAt: string;
   updatedAt: string;
   endedAt: string | null;
+  lastOpenedAt: string;
 }
 
+// Every account and position event names its session: a tab ignores another session's
 export interface ReplayAccount {
+  sessionId: string;
   clockTime: string;
   balance: string;
   unrealizedPnlUsd: string;
@@ -50,6 +54,7 @@ export interface ReplayBar {
 
 export interface ReplayPosition {
   id: string;
+  sessionId: string;
   side: 'BUY' | 'SELL';
   lots: string;
   units: number;
@@ -68,6 +73,35 @@ export interface ReplayPosition {
   cancelledAt: string | null;
 }
 
+// An economic calendar event the replay clock has reached (replay-service
+// history/replay-calendar.ts): never one after the clock
+export interface CalendarEvent {
+  id: string;
+  time: string;                 // when it was scheduled (UTC)
+  barTime: string;              // the start of the session-timeframe bar that holds it
+  title: string;                // the source's wording
+  currency: string;
+  impact: 'HIGH' | 'MEDIUM';
+  source: string;               // FOMC, ECB or the third-party export
+  timeSource: 'official' | 'expected' | 'third_party';
+  actual: string | null;
+  forecast: string | null;
+  previous: string | null;
+}
+
+export interface ReplayCalendar {
+  covered: boolean;             // false: no calendar data for this period
+  events: CalendarEvent[];      // from the first bar shown to the clock, oldest first
+}
+
+// The socket's 'calendar' after a step: the events the step passed
+export interface CalendarMessage {
+  sessionId: string;
+  timeframe: string;
+  clockTime: string;
+  events: CalendarEvent[];
+}
+
 // The socket's 'state': everything as of the clock
 export interface ReplayState {
   session: ReplaySession;
@@ -76,6 +110,7 @@ export interface ReplayState {
   bars: ReplayBar[];            // completed bars before the current one (up to 500)
   currentBar: ReplayBar;
   positions: ReplayPosition[];  // pending and open, then the latest 50 closed/cancelled
+  calendar: ReplayCalendar;
 }
 
 export interface BarEvent {
@@ -97,9 +132,61 @@ export interface EndedSession {
   cancelled: ReplayPosition[];  // pending orders that never filled
 }
 
+// GET /sessions/:id/trades: closed trades newest first (exit time, then id), 20 a page
+export interface TradesPage {
+  trades: ReplayPosition[];
+  nextCursor: string | null;    // null on the last page
+}
+
+// GET /sessions/:id/stats (replay-service session/replay-stats.ts): from every closed
+// trade of the session; null where undefined (no trades, no wins, no losses)
+export interface ReplayStats {
+  trades: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRatePct: string | null;
+  netPnlUsd: string;
+  grossProfitUsd: string;
+  grossLossUsd: string;
+  profitFactor: string | null;  // null without a loss
+  averageWinUsd: string | null;
+  averageLossUsd: string | null;
+  largestWinUsd: string | null;
+  largestLossUsd: string | null;
+  maxDrawdownUsd: string;       // on the closed-trade balance
+  maxDrawdownPct: string;
+}
+
 export interface OrderResult {
   position: ReplayPosition;
   account: ReplayAccount;
+}
+
+// 'switched': the user opened or created a session; the sessions that were playing paused
+export interface SwitchedEvent {
+  pausedSessionIds: string[];
+  openedSessionId: string;
+}
+
+// GET /sessions: "My replays", last opened first, 20 a page
+export interface SessionListItem {
+  id: string;
+  title: string;                // plain text: rendered as text only
+  instrument: string;           // 'EUR_USD'
+  timeframe: string;
+  status: 'PLAYING' | 'PAUSED' | 'ENDED';
+  current: boolean;             // the user's current session (latest opened, not ENDED)
+  startTime: string;
+  clockTime: string;            // the replay time it stopped at
+  netPnlUsd: string;            // closed trades only (open positions are not marked)
+  lastOpenedAt: string;
+  endedAt: string | null;
+}
+
+export interface SessionsPage {
+  sessions: SessionListItem[];
+  nextCursor: string | null;
 }
 
 export interface CreateSessionRequest {
@@ -107,6 +194,7 @@ export interface CreateSessionRequest {
   startTime: string;            // 'YYYY-MM-DDTHH:MMZ'
   timeframe: string;
   startingBalance: number;
+  title?: string;               // optional; without one the server names it 'EUR/USD · 1m · 2022-03-16'
 }
 
 export interface PlaceOrderRequest {
@@ -117,3 +205,10 @@ export interface PlaceOrderRequest {
 }
 
 export type CommandAck<T = unknown> = { ok: true; result: T } | { ok: false; error: string };
+
+// The result of a 'step' (replay-service playback.service.ts StepResult)
+export interface StepResult {
+  session: ReplaySession;
+  minutes: number;              // M1 minutes processed
+  endOfData: boolean;
+}
