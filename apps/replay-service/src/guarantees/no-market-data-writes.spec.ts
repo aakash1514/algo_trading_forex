@@ -49,7 +49,8 @@ describe('replay never writes market data', () => {
     expect(files.length).toBeGreaterThan(30);
     expect(files.filter((f) => /historical_candles/.test(f.text)).length).toBeGreaterThan(0);
     const targets = new Set(files.flatMap((f) => [...f.text.matchAll(ANY_WRITE)].map((m) => m[1].toLowerCase())));
-    expect([...targets]).toEqual(['replay_sessions']); // the relative balance/clock/status updates
+    // the relative balance/clock/status updates, and a session's saved indicators and drawings
+    expect([...targets].sort()).toEqual(['replay_session_drawings', 'replay_session_indicators', 'replay_sessions']);
     expect(files.filter((f) => MARKET_DATA_WRITE.test(f.text)).map((f) => f.file)).toEqual([]);
   });
 
