@@ -14,9 +14,17 @@ class MemoryQuotaStore:
         self.ttls.setdefault(key, ttl_s)
         return self.counts[key]
 
+    async def decr_if_positive(self, key: str) -> int:
+        if self.counts.get(key, 0) > 0:
+            self.counts[key] -= 1
+        return self.counts.get(key, 0)
+
 
 class DownQuotaStore:
     """Redis unreachable."""
 
     async def incr_with_ttl(self, key: str, ttl_s: int) -> int:
+        raise ConnectionError("Error 111 connecting to redis.internal:6379. Connection refused.")
+
+    async def decr_if_positive(self, key: str) -> int:
         raise ConnectionError("Error 111 connecting to redis.internal:6379. Connection refused.")

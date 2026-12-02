@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from research_agent import agent, quota
+from tests.chat_db import ChatTestDb, create_chat_test_db
 from tests.memory_quota import MemoryQuotaStore
 
 TEST_JWT_ACCESS_SECRET = "test-only-research-agent-jwt-secret-not-used-anywhere-else-0123456789"
@@ -58,3 +59,9 @@ def _no_real_redis(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
     monkeypatch.setattr(quota.DailyQuota, "from_env", classmethod(in_memory))
     yield
+
+
+@pytest.fixture(scope="session")
+def chat_test_db() -> Iterator[ChatTestDb]:
+    """<DB_NAME>_research_test with the real migrations and a temporary chat login (tests/chat_db.py)."""
+    yield from create_chat_test_db()

@@ -1,8 +1,8 @@
 import { Metadata } from 'next';
-import { ResearchClient } from '../../../components/research/ResearchClient';
+import { ResearchChatClient } from '../../../components/research/chat/ResearchChatClient';
 
 export const metadata: Metadata = { title: 'Research — ForexEdge' };
 
 export default function ResearchPage() {
-  return <ResearchClient />;
+  return <ResearchChatClient />;
 }

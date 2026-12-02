@@ -38,7 +38,7 @@ in_host() { docker exec "$HOST" sh -c "$1"; }
 # ── The compose network and ws-gateway's address, from the compose file itself ──
 placeholders=()
 for k in DOMAIN DB_NAME DB_USER DB_PASS REDIS_PASS JWT_ACCESS_SECRET JWT_REFRESH_SECRET REPLAY_DB_USER REPLAY_DB_PASS \
-  ML_DB_USER ML_DB_PASS RESEARCH_DB_USER RESEARCH_DB_PASS; do
+  ML_DB_USER ML_DB_PASS RESEARCH_DB_USER RESEARCH_DB_PASS RESEARCH_CHAT_DB_USER RESEARCH_CHAT_DB_PASS; do
   placeholders+=("$k=check-placeholder")
 done
 # (exported in a subshell: through `env`, Git Bash's docker.exe prints nothing)

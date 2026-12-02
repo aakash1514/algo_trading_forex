@@ -7,8 +7,9 @@
 //                          and an empty read proves nothing
 //   4. ML login            tools/ops/create-ml-db-user.ts        (ML_DB_USER / ML_DB_PASS)
 //   5. research login      tools/ops/create-research-db-user.ts  (RESEARCH_DB_USER / RESEARCH_DB_PASS)
-//   6. replay login        tools/ops/create-replay-db-user.ts    (REPLAY_DB_USER / REPLAY_DB_PASS)
-//   7. demo users          tools/ops/create-demo-users.ts        (DEMO_USERS; skipped when unset)
+//   6. research chat login tools/ops/create-research-chat-db-user.ts (RESEARCH_CHAT_DB_USER / _PASS)
+//   7. replay login        tools/ops/create-replay-db-user.ts    (REPLAY_DB_USER / REPLAY_DB_PASS)
+//   8. demo users          tools/ops/create-demo-users.ts        (DEMO_USERS; skipped when unset)
 //
 // So on a fresh database: bootstrap (stops at 3) -> data:transfer import -> bootstrap again (all steps).
 // Each step runs as its own process and the first failure stops the rest.
@@ -33,6 +34,7 @@ export const STEPS: Step[] = [
   { name: 'history loaded', command: [...TS_NODE, 'tools/ops/check-history-loaded.ts'] },
   { name: 'ML login', command: [...TS_NODE, 'tools/ops/create-ml-db-user.ts'] },
   { name: 'research login', command: [...TS_NODE, 'tools/ops/create-research-db-user.ts'] },
+  { name: 'research chat login', command: [...TS_NODE, 'tools/ops/create-research-chat-db-user.ts'] },
   { name: 'replay login', command: [...TS_NODE, 'tools/ops/create-replay-db-user.ts'] },
   {
     name: 'demo users',

@@ -88,6 +88,21 @@ replay-service takes a `reauth`), and `/health/live` + `/health/ready` on every 
     another device (or an API login) replaces it, and the first browser's session ends at its next refresh
     or page load (found by `npm run prod:smoke`). Tabs of one browser are fine (they share the cookie, and
     step 7 serialises their refreshes). Several sessions per user need a token family per device.
+25. **Deploy can fail when the t3 host is low on CPU credits** (e.g. after a pause): Kafka's 15 s health check
+    timed out during compose up (2026-12-02). Give infra health checks a start_period and more retries, and/or
+    switch cpu_credits to unlimited around deploys.
+
+## Research chat (branch research-chat)
+
+21. **Raw token streaming.** Answers stream once verified (progress until then): the model answers through
+    `submit_report`, and showing its raw tokens would show unverified numbers. A two-pass design (stream a draft,
+    then replace it with the verified answer) would need a UI that never presents the draft as data.
+22. **Single instance.** The per-chat lock that keeps check, quota and question together and the running-answer
+    tasks are in-process, like replay's timers. A second instance needs a row lock or a Redis lock instead.
+23. **LLM summary of older turns.** The rolling summary is deterministic (question and outcome per turn); an LLM
+    summary would cost quota and could produce unverified numbers.
+24. **Search ranking.** Results are ordered like the list (last question first), not by relevance; the `english`
+    text configuration stems words but doesn't know pair names (EUR/USD is two tokens).
 
 research-agent: report 1d/4h bars by trading date (NY 17:00 close), not the bar’s UTC open time (e.g. the 2020 gold high is the 2020-08-07 session, reported as 2020-08-06).
 

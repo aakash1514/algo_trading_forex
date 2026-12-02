@@ -29,7 +29,7 @@ Every variable is documented in `.env.example`. Production needs:
 | `DOMAIN` | The site's domain. Caddy gets its certificate and redirects `www.DOMAIN`; `CORS_ORIGIN` = `https://DOMAIN` |
 | `IMAGE_REGISTRY`, `IMAGE_TAG` | ECR repository prefix and the tag (a git commit) |
 | `DB_NAME`, `DB_USER`, `DB_PASS` | The main login (owner of the tables; migrations, the history import) |
-| `ML_DB_USER/_PASS`, `RESEARCH_DB_USER/_PASS`, `REPLAY_DB_USER/_PASS` | The restricted logins; passwords ≥ 16 characters |
+| `ML_DB_USER/_PASS`, `RESEARCH_DB_USER/_PASS`, `RESEARCH_CHAT_DB_USER/_PASS`, `REPLAY_DB_USER/_PASS` | The restricted logins; passwords ≥ 16 characters (the chat login: research-agent's chat history, schema `research_chat` only) |
 | `REDIS_PASS` | |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Long random strings, different from each other |
 | `STORAGE=s3`, `AWS_REGION`, `S3_BUCKET` | Backtest results; credentials from the instance role (never keys) |
@@ -42,6 +42,26 @@ Demo users go in `infra/.env.demo-users` (also ignored by git): `DEMO_USERS=demo
 The compose file refuses to start when a required variable is missing (`${VAR:?}`), and with
 `NODE_ENV=production` (set by the compose file) a service refuses to start without `CORS_ORIGIN` or
 (ws-gateway) `STORAGE`.
+
+### 1.1 Adding the research chat login to a running host (once, before `research-chat` is merged)
+
+`make-env.sh` writes `RESEARCH_CHAT_DB_USER` and `RESEARCH_CHAT_DB_PASS` for a new host. A host whose
+`.env.prod` predates them needs both before the first deploy that contains them (the compose file refuses to
+start without them, and `deploy.sh`'s bootstrap creates the login from them). In a Session Manager shell
+(`sudo -i`; never through Run Command, which stores its output), append a generated password without printing it:
+
+```sh
+f=/opt/forexedge/infra/.env.prod
+grep -q '^RESEARCH_CHAT_DB_USER=' "$f" || {
+  umask 077
+  printf 'RESEARCH_CHAT_DB_USER=forexedge_research_chat\nRESEARCH_CHAT_DB_PASS=%s\n' \
+    "$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)" >>"$f"
+}
+grep -c '^RESEARCH_CHAT_DB_' "$f"   # 2
+```
+
+The next deploy runs the migration (ResearchChat, additive) and `create-research-chat-db-user.ts` in its
+bootstrap step, then starts research-agent with the login.
 
 ## 2. Routes (Caddyfile)
 

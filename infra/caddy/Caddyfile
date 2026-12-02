@@ -50,6 +50,8 @@ www.{$DOMAIN} {
 		@ml path /api/ml /api/ml/*
 		reverse_proxy @ml ml-service:3006
 
+		# Chat answers are Server-Sent Events: reverse_proxy flushes text/event-stream at once and `encode`
+		# leaves it uncompressed (checked with npm run sse:caddy-check, tools/caddy-sse-check)
 		@research path /api/research /api/research/*
 		reverse_proxy @research research-agent:3007 {
 			# an /ask can take up to 100 s (the page's timeout)

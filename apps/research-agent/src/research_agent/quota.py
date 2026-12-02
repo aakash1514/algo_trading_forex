@@ -13,6 +13,7 @@ REDIS_TLS=true."""
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ from redis.asyncio import Redis
 
 from research_agent.config import REPO_ROOT, load_env_file
 
+log = logging.getLogger("research_agent")
+
 DEFAULT_DAILY_LIMIT = 20
 KEY_TTL_S = 2 * 24 * 3600  # a day's key outlives its day, then disappears by itself
 REDIS_TIMEOUT_S = 2.0
@@ -32,6 +35,10 @@ REDIS_TIMEOUT_S = 2.0
 class QuotaStore(Protocol):
     async def incr_with_ttl(self, key: str, ttl_s: int) -> int:
         """Adds one to the key and returns the new count; sets the expiry when the key is new."""
+        ...
+
+    async def decr_if_positive(self, key: str) -> int:
+        """Takes one back from the key unless it is missing or 0; returns the new count."""
         ...
 
 
@@ -45,6 +52,14 @@ class RedisQuotaStore:
             pipe.expire(key, ttl_s, nx=True)
             count, _ = await pipe.execute()
         return int(count)
+
+    async def decr_if_positive(self, key: str) -> int:
+        # atomic: never below 0, never recreates an expired key
+        script = (
+            "local n = tonumber(redis.call('GET', KEYS[1]) or '0') "
+            "if n > 0 then return redis.call('DECR', KEYS[1]) end return 0"
+        )
+        return int(await self._client.eval(script, 1, key))
 
 
 def parse_daily_limit(raw: str | None) -> int:
@@ -84,10 +99,10 @@ class DailyQuota:
     def key(self, user_id: str) -> str:
         return f"research:quota:{user_id}:{self.now().astimezone(UTC):%Y-%m-%d}"
 
-    async def spend(self, user_id: str) -> int:
+    async def spend(self, user_id: str, key: str | None = None) -> int:
         """Counts one question for this user today; raises 429 past the limit, 503 without Redis."""
         try:
-            count = await self.store.incr_with_ttl(self.key(user_id), KEY_TTL_S)
+            count = await self.store.incr_with_ttl(key or self.key(user_id), KEY_TTL_S)
         except Exception as err:  # Redis down, timeout, auth: refuse rather than not count
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -106,3 +121,12 @@ class DailyQuota:
                 },
             )
         return count
+
+    async def refund(self, key: str) -> None:
+        """Gives back a question that failed because of the service itself (chat_stream.py), on the same key it
+        was counted on, so a refund after midnight UTC doesn't touch the new day. Best effort: if Redis is down
+        the question stays counted (the limit never fails open)."""
+        try:
+            await self.store.decr_if_positive(key)
+        except Exception as err:
+            log.warning("quota refund failed: %s", type(err).__name__)

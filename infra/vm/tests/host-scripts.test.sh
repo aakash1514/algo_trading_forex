@@ -400,14 +400,14 @@ D="$ROOT/infra/.env.demo-users"
 val() { sed -n "s/^$1=//p" "$2"; }
 ok=true
 [[ $rc -eq 0 && "$(stat -c '%U %a' "$E")" == "root 600" && "$(stat -c '%U %a' "$D")" == "root 600" ]] || ok=false
-for v in DB_PASS ML_DB_PASS RESEARCH_DB_PASS REPLAY_DB_PASS REDIS_PASS; do
+for v in DB_PASS ML_DB_PASS RESEARCH_DB_PASS RESEARCH_CHAT_DB_PASS REPLAY_DB_PASS REDIS_PASS; do
   [[ "$(val "$v" "$E")" =~ ^[A-Za-z0-9]{40}$ ]] || { ok=false; echo "  $v is not 40 of [A-Za-z0-9]" >&2; }
 done
 for v in JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do
   [[ "$(val "$v" "$E")" =~ ^[A-Za-z0-9]{64}$ ]] || { ok=false; echo "  $v is not 64 of [A-Za-z0-9]" >&2; }
 done
 secrets_written="$(grep -E '^[A-Z_]+(_PASS|_SECRET)=' "$E" | cut -d= -f2-)"
-[[ "$(sort <<<"$secrets_written" | uniq -d)" == "" && "$(wc -l <<<"$secrets_written")" -eq 7 ]] || { ok=false; echo "  secrets not 7 distinct values" >&2; }
+[[ "$(sort <<<"$secrets_written" | uniq -d)" == "" && "$(wc -l <<<"$secrets_written")" -eq 8 ]] || { ok=false; echo "  secrets not 8 distinct values" >&2; }
 for v in $(grep -oE '\$\{[A-Z0-9_]+:\?\}' "$REPO_DIR/infra/docker-compose.prod.yml" | sed 's/^..//; s/:?}$//' | sort -u) \
   IMAGE_REGISTRY IMAGE_TAG STORAGE AWS_REGION S3_BUCKET GROQ_API_KEY DEMO_USERS; do
   [[ -n "$(val "$v" "$E")" ]] || { ok=false; echo "  $v missing from .env.prod" >&2; }

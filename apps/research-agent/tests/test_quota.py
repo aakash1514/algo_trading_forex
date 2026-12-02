@@ -154,3 +154,42 @@ async def _redis_store_round_trip() -> None:
     finally:
         await client.delete(key)
         await client.aclose()
+
+
+@pytest.mark.skipif(os.environ.get("RUN_DB_TESTS") != "true", reason="needs RUN_DB_TESTS=true and the dev Redis")
+def test_the_redis_refund_never_goes_below_zero_or_recreates_a_key() -> None:
+    asyncio.run(_redis_refund_round_trip())
+
+
+async def _redis_refund_round_trip() -> None:
+    client = redis_from_env()
+    store = RedisQuotaStore(client)
+    key = f"research:quota:test-{uuid.uuid4()}:2026-11-10"
+    try:
+        await store.incr_with_ttl(key, 600)
+        await store.incr_with_ttl(key, 600)
+        assert await store.decr_if_positive(key) == 1
+        assert await client.ttl(key) >= 590  # the expiry stays
+        assert await store.decr_if_positive(key) == 0
+        assert await store.decr_if_positive(key) == 0  # never below 0
+        await client.delete(key)
+        assert await store.decr_if_positive(key) == 0
+        assert await client.exists(key) == 0  # a refund never recreates an expired day
+    finally:
+        await client.delete(key)
+        await client.aclose()
+
+
+def test_a_refund_goes_to_the_day_it_was_counted_on() -> None:
+    store = MemoryQuotaStore()
+    q = DailyQuota(store, 5, now=lambda: datetime(2026, 11, 10, 23, 59, 59, tzinfo=UTC))
+    key = q.key("u1")
+    asyncio.run(q.spend("u1", key))
+    q.now = lambda: datetime(2026, 11, 11, 0, 0, 1, tzinfo=UTC)
+    asyncio.run(q.spend("u1"))  # the next day's question
+    asyncio.run(q.refund(key))
+    assert store.counts == {key: 0, q.key("u1"): 1}
+
+
+def test_a_refund_with_redis_down_keeps_the_count_and_does_not_raise() -> None:
+    asyncio.run(DailyQuota(DownQuotaStore(), 5).refund("research:quota:u1:2026-11-10"))

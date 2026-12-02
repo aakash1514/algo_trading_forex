@@ -1,0 +1,114 @@
+{
+  "stream-answer.sse": {
+    "file": "stream-answer.sse",
+    "request": "POST /api/research/chats",
+    "status": 200,
+    "sha256": "69f154a770306c0d0a142da9990d7c75f5e64a6df5df9c43ecab88729a67a320",
+    "recorded_at": "2026-12-01T20:53:31+00:00",
+    "commit": "6d0e74d"
+  },
+  "stream-refusal.sse": {
+    "file": "stream-refusal.sse",
+    "request": "POST /api/research/chats/<id>/messages",
+    "status": 200,
+    "sha256": "be9bf2b09d273b32ed1e48139edf125e4eda300124a50ac83ab21ea877303e93",
+    "recorded_at": "2026-12-01T20:53:34+00:00",
+    "commit": "6d0e74d"
+  },
+  "chat.json": {
+    "file": "chat.json",
+    "request": "GET /api/research/chats/<id>",
+    "status": 200,
+    "sha256": "bf4d10eb3b0721b47540f93b98570ac2a54152545c22dbf3c5bcadb387654ee9",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "section-created.json": {
+    "file": "section-created.json",
+    "request": "POST /api/research/sections",
+    "status": 201,
+    "sha256": "13f0689a685e52ecdef2170bf814f9c80e8fc6c72f538476d68b5cbda8f3dfe2",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "chat-moved.json": {
+    "file": "chat-moved.json",
+    "request": "PATCH /api/research/chats/<id> sectionId",
+    "status": 200,
+    "sha256": "cd0d22b24cd9f3c3128fa02371778b08122dcc64899679bb86c9f145616c786d",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "sections.json": {
+    "file": "sections.json",
+    "request": "GET /api/research/sections",
+    "status": 200,
+    "sha256": "c3524ff51b8a60e8f1e914514f36d9b775908ed7ae5dcbd9fc896ca896be665b",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "list-recent.json": {
+    "file": "list-recent.json",
+    "request": "GET /api/research/chats",
+    "status": 200,
+    "sha256": "50913e1f5a0b8e214f7534f6c4841053f33d1ec664265efb3d97f9a26b8cd181",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "list-pinned.json": {
+    "file": "list-pinned.json",
+    "request": "GET /api/research/chats?view=pinned",
+    "status": 200,
+    "sha256": "d47160c01f441269d023ff1a0e5126668c511828d22da948a5f6f4ed033367a5",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "list-archived.json": {
+    "file": "list-archived.json",
+    "request": "GET /api/research/chats?view=archived",
+    "status": 200,
+    "sha256": "d47160c01f441269d023ff1a0e5126668c511828d22da948a5f6f4ed033367a5",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "search.json": {
+    "file": "search.json",
+    "request": "GET /api/research/search?q=EUR/USD 2022",
+    "status": 200,
+    "sha256": "49fa39455b73da70f322cd6850bc02b14477f887591fc2b6158380049000b5a8",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "rename-too-long.json": {
+    "file": "rename-too-long.json",
+    "request": "PATCH /api/research/chats/<id> title (61 characters)",
+    "status": 422,
+    "sha256": "27a034109fda622087f9d27024e0b811b46df9eda30c39f161dcb8bde9a60437",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "not-found.json": {
+    "file": "not-found.json",
+    "request": "POST /api/research/chats/<other user's id>/messages",
+    "status": 404,
+    "sha256": "719ce48314def7b8811965595ded418a18d0bb0cbb78a6f080e428f0e5cafc9c",
+    "recorded_at": "2026-12-01T20:53:39+00:00",
+    "commit": "6d0e74d"
+  },
+  "stream-stopped.sse": {
+    "file": "stream-stopped.sse",
+    "request": "POST /api/research/chats (client disconnected after the first progress event)",
+    "status": 200,
+    "sha256": "b3de09efce6c629ffd2dd5ec53aa1c128dfcca5a28e8e3052461a3edb5d1399d",
+    "recorded_at": "2026-12-01T20:53:45+00:00",
+    "commit": "6d0e74d"
+  },
+  "chat-stopped.json": {
+    "file": "chat-stopped.json",
+    "request": "GET /api/research/chats/<id> after Stop",
+    "status": 200,
+    "sha256": "8e1825dae4d71c21fc3ac2703d47e3a3c1bc31d39c6ba61744985e311b533b65",
+    "recorded_at": "2026-12-01T20:53:45+00:00",
+    "commit": "6d0e74d"
+  }
+}

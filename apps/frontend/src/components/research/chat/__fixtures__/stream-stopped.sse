@@ -1,0 +1,6 @@
+event: start
+data: {"conversation":{"id":"ef0c778a-91c3-45a7-96d7-b25a551e1ec4","title":"How did EUR/USD do in 2022 on daily bars? Give the return an","sectionId":null,"pinned":false,"archived":false,"createdAt":"2026-12-01T20:53:39.834980+00:00","updatedAt":"2026-12-01T20:53:39.834980+00:00"},"userMessage":{"id":"67f2735e-54c8-49ef-8cde-8fd8fc250e06","conversationId":"ef0c778a-91c3-45a7-96d7-b25a551e1ec4","role":"user","content":"How did EUR/USD do in 2022 on daily bars? Give the return and the maximum drawdown.","status":"complete","report":null,"createdAt":"2026-12-01T20:53:39.863823+00:00"},"assistantMessage":{"id":"8880c4a0-6c8e-443d-8b1d-e5b6ba77778a","conversationId":"ef0c778a-91c3-45a7-96d7-b25a551e1ec4","role":"assistant","content":"","status":"streaming","report":null,"createdAt":"2026-12-01T20:53:39.875949+00:00"}}
+
+event: progress
+data: {"step":"model"}
+
