@@ -20,7 +20,6 @@ import pytest
 from research_agent import agent, quota
 from tests.memory_quota import MemoryQuotaStore
 
-
 TEST_JWT_ACCESS_SECRET = "test-only-research-agent-jwt-secret-not-used-anywhere-else-0123456789"
 
 _saved: dict[str, str | None] = {}
