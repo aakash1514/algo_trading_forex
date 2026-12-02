@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -356,3 +357,124 @@ def test_checkpoint_tables_match_the_savers_own_migrations(db: ChatTestDb) -> No
     assert len(ours) > 0 and ours == theirs
     assert len(our_idx) > 0 and our_idx == their_idx
     assert db.count("SELECT max(v) FROM research_chat.checkpoint_migrations") == len(MIGRATIONS) - 1
+
+
+class FailingModel(ReplayChatModel):
+    """The LLM provider fails (a 5xx, a dropped connection): our side of the service, not the user's question."""
+
+    async def _agenerate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: AsyncCallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        raise RuntimeError("provider unavailable")
+
+
+def test_a_server_side_failure_gives_the_question_back(db: ChatTestDb) -> None:
+    a, _ = db.users
+    quota = MemoryQuotaStore()
+    with client(db, FailingModel(replies=[], seen=[]), quota) as c:
+        evs = ask(c, a, QUESTION)
+    assert evs[-1][0] == "done" and evs[-1][1]["message"]["report"]["type"] == "could_not_verify"
+    assert list(quota.counts.values()) == [0]  # counted, then refunded
+    with client(db, repeating(), quota) as c:
+        ask(c, a, QUESTION)
+    assert list(quota.counts.values()) == [1]  # an answered question still counts
+
+
+def test_the_event_loop_stays_free_while_an_answer_streams(db: ChatTestDb) -> None:
+    """Every chat DB call runs in a thread, never on the event loop: with each checkpoint write taking 2 s (a slow
+    database) while an answer streams, listing chats still answers within a second."""
+    a, _ = db.users
+    model = HangingModel(replies=REFUSAL["replies"], seen=[])
+    body = json.dumps({"question": QUESTION}).encode()
+    headers = [(k.lower().encode(), v.encode()) for k, v in as_user(a).items()]
+    latencies: list[float] = []
+
+    def scope(
+        method: str, path: str, query: bytes = b"", extra: list[tuple[bytes, bytes]] | None = None
+    ) -> dict[str, Any]:
+        return {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": query,
+            "root_path": "",
+            "headers": [*headers, *(extra or [])],
+            "client": ("127.0.0.1", 50000),
+            "server": ("testserver", 80),
+        }
+
+    async def run() -> None:
+        app = create_app(ResearchAgent(llm=model), DailyQuota(MemoryQuotaStore(), 20))
+        async with app.router.lifespan_context(app):
+            saver = app.state.saver
+            real_put = saver.put
+
+            def slow_put(*args: Any, **kwargs: Any) -> Any:
+                time.sleep(2.0)
+                return real_put(*args, **kwargs)
+
+            saver.put = slow_put
+            gone = asyncio.Event()
+            model_running = asyncio.Event()
+            sent = False
+
+            async def receive() -> dict[str, Any]:
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                await gone.wait()
+                return {"type": "http.disconnect"}
+
+            async def send(message: Any) -> None:
+                if message["type"] == "http.response.body" and b'"step":"model"' in message.get("body", b""):
+                    model_running.set()
+
+            stream = asyncio.create_task(
+                app(
+                    scope(
+                        "POST",
+                        CHATS,
+                        extra=[(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+                    ),
+                    receive,
+                    send,
+                )
+            )
+
+            async def list_chats() -> int:
+                status = 0
+
+                async def rcv() -> dict[str, Any]:
+                    return {"type": "http.request", "body": b"", "more_body": False}
+
+                async def snd(message: Any) -> None:
+                    nonlocal status
+                    if message["type"] == "http.response.start":
+                        status = message["status"]
+
+                await app(scope("GET", CHATS, b"view=recent"), rcv, snd)
+                return status
+
+            deadline = time.monotonic() + 30
+            while not model_running.is_set() and time.monotonic() < deadline:
+                started = time.monotonic()
+                assert await list_chats() == 200
+                latencies.append(time.monotonic() - started)
+                await asyncio.sleep(0.1)
+            gone.set()
+            await asyncio.wait_for(stream, 30)
+            assert model_running.is_set()
+
+    with env_of(db):
+        asyncio.run(run())
+    assert len(latencies) >= 10  # sampled across the slow checkpoint writes before the model ran
+    assert max(latencies) < 1.0, f"a list request waited {max(latencies):.2f} s"

@@ -371,7 +371,9 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   - Answers are SSE (`chat_stream.py`): `start`, `progress`, `delta` (verified text only: the model answers through
     `submit_report`, so nothing streams before the verifier passes), `done`. Stop/disconnect cancels the turn task
     (and its LLM call); the row is saved `stopped` with the verified text sent and the tool calls so far, shielded.
-    Quota: one `spend()` per question POST, after auth/body/ownership, before the agent; stopped and failed count.
+    Quota: one `spend()` per question POST, after auth/body/ownership, before the agent; Stop, timeout and failed
+    verification count; a failure of the service itself (turn error, LLM provider/tool error, saving failed) is
+    refunded on the same day's key. Every sync DB call runs in a thread, never on the event loop (tested).
   - Context: `prepare` builds each turn from the thread's `turns` (last 4) and `summary` (older, deterministic,
     1,200 chars) in the user message; a first question is sent exactly as `/ask` sends it.
     `remember_turn()` records every outcome as the `respond` node.

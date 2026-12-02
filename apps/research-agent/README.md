@@ -32,7 +32,8 @@ streamed as Server-Sent Events with Stop. Routes (all JWT, owner-scoped, another
 | `GET /search?q=&cursor=` | full text over titles and messages, archived chats included and labelled |
 
 SSE events: `start`, `progress`, `delta` (the verified answer only), `done`. Stop (the client aborting, or going
-away) cancels the LLM call; the answer is saved `stopped`. One quota count per question, stopped or not. Bodies
+away) cancels the LLM call; the answer is saved `stopped`. One quota count per question (a Stop counts; a failure of the
+service itself is given back). Bodies
 are capped at 16 KiB, questions at 500 code points.
 
 ```sh

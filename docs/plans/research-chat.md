@@ -213,8 +213,12 @@ Each fault is planted by hand, the named test must fail, then the fault is rever
   read-only and the chat login can't read the history or users.
 - **D4** All chat and checkpoint tables in schema `research_chat` (the saver's table names are generic, e.g.
   `checkpoints`; the schema avoids clashes and lets the login's `search_path` be that schema only).
-- **D5** Quota: one count per question POST, after auth/body/ownership checks, before the agent starts;
-  stopped/failed count. A second question while one runs in the same chat: 409, not counted.
+- **D5** Quota: one count per question POST, after auth/body/ownership checks, before the agent starts. A Stop, the
+  wall-clock budget and a failed verification keep the count (tokens were spent on the user's question). Changed
+  after review: a failure of the service itself is given back (`DailyQuota.refund`, an atomic Redis decrement
+  that never goes below 0, on the same day's key): an error in the turn, the LLM provider or a tool failing (the
+  agent's `error: ...` stop reason), or the question's rows failing to save. A second question while one runs
+  in the same chat: 409, not counted.
 - **D6** `updated_at` (the order of the list) moves only when a question is asked; rename, pin, archive and
   move don't reorder the list.
 - **D7** The rolling summary is built deterministically (no extra LLM call, no quota spent, no unverified
@@ -231,7 +235,12 @@ Each fault is planted by hand, the named test must fail, then the fault is rever
   stdio client needs for its child process. The chat store is sync (FastAPI runs its routes in its thread pool,
   the stream calls it through `asyncio.to_thread`), and the checkpointer is LangGraph's own sync `PostgresSaver`
   with its async methods running the sync ones in a thread (`checkpointer.py`; `drain()` waits for a write a
-  cancelled answer left running). Same behaviour on Linux.
+  cancelled answer left running). Same behaviour on Linux. Where the sync calls run (checked after review): the
+  REST routes are plain `def` (FastAPI's thread pool), the stream calls the store through `asyncio.to_thread`,
+  the checkpointer's async methods run its sync ones in a thread, the startup sweep and pool close use
+  `asyncio.to_thread`, and `pool.open(wait=False)` only starts the pool's worker threads; readiness runs in the
+  health checker's threads. `test_the_event_loop_stays_free_while_an_answer_streams` makes every checkpoint write
+  take 2 s while an answer streams and requires every list request to answer within 1 s.
 - **D15** The old single-question Research page (`ResearchClient`) is replaced by the chat page; `POST /ask`, its
   RTK endpoint and the eval stay (the eval measures the same agent graph a chat's first question runs).
 - **D16** Search and the chat API answer in camelCase (as the other ForexEdge REST APIs); the nested `report`
@@ -269,4 +278,5 @@ Each fault is planted by hand, the named test must fail, then the fault is rever
 | deleting a section deletes its chats | `test_chat_db::test_deleting_a_section_keeps_its_chats` | 1 failed | pass |
 | Stop doesn't cancel the server-side LLM call | `test_chat_stream_db::test_disconnect_cancels_the_llm_call` | 1 failed (60 s timeout) | pass |
 | quota counted twice | `test_chat_stream_db::test_quota_counted_once_per_question` | 1 failed (a first plant referenced an undefined name, was swallowed by the error handler and passed; replaced by a real double count) | pass |
+| a DB call on the event loop (the checkpointer's `aput` calling `put` directly) | `test_chat_stream_db::test_the_event_loop_stays_free_while_an_answer_streams` | 1 failed ("a list request waited 2.02 s") | pass |
 | another chat's messages sent to the LLM (thread_id = user id) | `test_chat_stream_db::test_llm_sees_only_this_chats_history` | 1 failed | pass |

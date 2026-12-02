@@ -24,7 +24,10 @@ that task: the cancellation reaches the awaited LLM call and closes the MCP chil
 cancellation, and the turn is recorded in the chat's thread.
 
 Quota (D5): one count per question, after the token, the body and the chat's ownership are checked and before
-the agent starts; stopped, failed and could_not_verify answers count, the verifier's retry doesn't. Checking,
+the agent starts; the verifier's retry doesn't count again. A Stop, the wall-clock budget and a failed
+verification keep the count (tokens were spent on the user's question). A failure of the service itself is given
+back (refund): an error in the turn, the LLM provider or a tool failing (the agent's `error: ...` stop reason), or
+the question's rows failing to save. Checking,
 counting and saving the question run under a per-chat lock, so a double submit can't count twice."""
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
@@ -42,7 +45,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
-from research_agent.agent import ResearchAgent, Thread, _log, _ranges
+from research_agent.agent import ResearchAgent, RunStats, Thread, _log, _ranges
 from research_agent.auth import CurrentUser, User
 from research_agent.chat_api import API_PREFIX, store_of
 from research_agent.chat_store import ChatStore, Turn
@@ -119,8 +122,10 @@ async def _run_turn(
     question: str,
     turn: Turn,
     queue: asyncio.Queue[str | None],
+    refund: Callable[[], Awaitable[None]],
 ) -> None:
     message_id = turn.assistant_message["id"]
+    stats = RunStats()
     delivered: list[str] = []
     seen: list[CallResult] = []
 
@@ -128,7 +133,11 @@ async def _run_turn(
         queue.put_nowait(sse("progress", event))
 
     try:
-        report: Report = await agent.ask(question, user.id, user.token, thread=thread, progress=progress, seen=seen)
+        report: Report = await agent.ask(
+            question, user.id, user.token, stats=stats, thread=thread, progress=progress, seen=seen
+        )
+        if stats.stop_reason.startswith("error"):
+            await refund()  # the LLM provider or a tool failed: not the user's doing
         verified = report.type in SHOWN and report.verification.ok
         text = report.answer if verified else ""
         for piece in pieces(text):
@@ -150,6 +159,7 @@ async def _run_turn(
         raise
     except Exception as err:
         log.warning("chat answer failed: %s", type(err).__name__)
+        await refund()
         try:
             final = await asyncio.to_thread(store.finish_turn, message_id, "error", "", None)
             await agent.remember_turn(thread, question, "error", "")
@@ -188,8 +198,17 @@ async def _ask(
     async with turns.lock(f"{user.id}:{conv_id or 'new'}"):
         # 404 (not the caller's chat or section) and 409 (an answer still running) cost nothing
         await asyncio.to_thread(store.check_can_ask, user.id, conv_id, section_id)
-        await quota.spend(user.id)  # counted once, before anything runs (429 / 503 stop here)
-        turn = await asyncio.to_thread(store.start_turn, user.id, conv_id, question, section_id)
+        key = quota.key(user.id)
+        await quota.spend(user.id, key)  # counted once, before anything runs (429 / 503 stop here)
+        try:
+            turn = await asyncio.to_thread(store.start_turn, user.id, conv_id, question, section_id)
+        except Exception:
+            await quota.refund(key)  # the question was never saved
+            raise
+
+    async def refund() -> None:
+        await quota.refund(key)
+
     thread = Thread(request.app.state.saver, turn.conversation["id"])
     queue: asyncio.Queue[str | None] = asyncio.Queue()
     queue.put_nowait(
@@ -202,7 +221,7 @@ async def _ask(
             },
         )
     )
-    task = asyncio.create_task(_run_turn(agent, store, thread, user, question, turn, queue))
+    task = asyncio.create_task(_run_turn(agent, store, thread, user, question, turn, queue, refund))
     return StreamingResponse(_stream(task, queue), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
