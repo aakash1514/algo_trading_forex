@@ -1,0 +1,96 @@
+{
+  "commit": "2588797",
+  "fixtures": {
+    "drawings-get-200-empty": {
+      "file": "drawings-get-200-empty.json",
+      "what": "GET /sessions/:id/drawings of a new session",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:17.127Z",
+      "sha256": "78333a39fd1d98fe752dec363e36ab709ad8129c8fd8a4c4ff8a68e1c8bd3471"
+    },
+    "drawings-put-200": {
+      "file": "drawings-put-200.json",
+      "what": "PUT a trend line, a note and a long position from version 0",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:17.161Z",
+      "sha256": "06f1db00c940a55c8dd3c42cfbcd8489cfb63a27fb3560eb8212ec9f61532b7d"
+    },
+    "drawings-get-200-saved": {
+      "file": "drawings-get-200-saved.json",
+      "what": "GET after the save",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:17.177Z",
+      "sha256": "9de9aa96aa6879a8a412700182d3ab4b400941db428d0106a03b14ec5abb68a7"
+    },
+    "drawings-put-400-pixels": {
+      "file": "drawings-put-400-pixels.json",
+      "what": "PUT with pixel coordinates (x 350, y 212) as an anchor",
+      "status": 400,
+      "recorded_at": "2026-11-29T09:47:17.187Z",
+      "sha256": "0d03d531c84edbd9ab5b123d34a00eaadf3625f5f401c2f1bb2c015b3409a009"
+    },
+    "drawings-put-409-stale": {
+      "file": "drawings-put-409-stale.json",
+      "what": "PUT from version 0 after version 1 was saved (another tab)",
+      "status": 409,
+      "recorded_at": "2026-11-29T09:47:17.212Z",
+      "sha256": "d252a8f588e491e4143e4b2a147157479a7f88fb8c2c5180cce733287aea1f03"
+    },
+    "drawings-get-404": {
+      "file": "drawings-get-404.json",
+      "what": "GET for a session that is not the user's",
+      "status": 404,
+      "recorded_at": "2026-11-29T09:47:17.227Z",
+      "sha256": "53257d7707bc29a6e44446368b4c7681ece615ecc8a278104222b5988b948b20"
+    },
+    "drawings-put-200-removed": {
+      "file": "drawings-put-200-removed.json",
+      "what": "PUT with the note removed from version 1",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:17.261Z",
+      "sha256": "abd2b2c79a7459c2b721e651eaa86402ce9abbe504d4847eb1a27c0b15703c6d"
+    },
+    "contract-200-eurusd": {
+      "file": "contract-200-eurusd.json",
+      "what": "GET /sessions/:id/contract (EUR/USD)",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:17.275Z",
+      "sha256": "37b1b76ffb95e4fd74253abdacdb8e22aa6f7edd3936b4a5cc0f30fece3afb6d"
+    },
+    "contract-404": {
+      "file": "contract-404.json",
+      "what": "GET /sessions/:id/contract for a session that is not the user's",
+      "status": 404,
+      "recorded_at": "2026-11-29T09:47:17.288Z",
+      "sha256": "53257d7707bc29a6e44446368b4c7681ece615ecc8a278104222b5988b948b20"
+    },
+    "trades-200-eurusd-levels": {
+      "file": "trades-200-eurusd-levels.json",
+      "what": "GET /sessions/:id/trades: a BUY and a SELL (1 lot, 8 pips to SL and TP) closed at their levels",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:20.670Z",
+      "sha256": "870467d358ed198f7e963760983d011afd2e3fca95e8de48cfe0c9f27108d7ce"
+    },
+    "contract-200-usdjpy": {
+      "file": "contract-200-usdjpy.json",
+      "what": "GET /sessions/:id/contract (USD/JPY)",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:21.810Z",
+      "sha256": "33511d9441140cbf84456a90943e8021d0be4a10d2535d506c39e47bbeea4505"
+    },
+    "trades-200-usdjpy-levels": {
+      "file": "trades-200-usdjpy-levels.json",
+      "what": "GET /sessions/:id/trades: a BUY and a SELL (1 lot, 15 pips to SL and TP) closed at their levels",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:26.674Z",
+      "sha256": "cbbd95a9f333f15cdc0c847f3fe06c3ae3aa41393fa58c0e0f2d255a2cf9fc26"
+    },
+    "contract-200-xauusd": {
+      "file": "contract-200-xauusd.json",
+      "what": "GET /sessions/:id/contract (XAU/USD)",
+      "status": 200,
+      "recorded_at": "2026-11-29T09:47:27.357Z",
+      "sha256": "6b089133957ee34543bcf55ac0ab2deebe40a9fd414d06f53eef1c941298187d"
+    }
+  }
+}

@@ -7,7 +7,7 @@ import { setCredentials } from '../../../store/slices/auth.slice';
 import { baseApi } from '../../../store/api/base.api';
 import { ReplayClient } from '../ReplayClient';
 import type { ReplayState } from '../../../types/replay.types';
-import { FakeSocket, mockChart, sockets } from './mocks';
+import { FakeSocket, mockChart, mockScale, sockets } from './mocks';
 
 // The Replay page through the real store, RTK Query and socket hook. Only the edges are
 // replaced: fetch answers with recorded replay-service bodies, a fake socket delivers
@@ -46,6 +46,9 @@ export function setupReplayPage() {
     mockChart.markers = [];
     mockChart.crosshair = null;
     mockChart.indicators = [];
+    mockChart.primitives = [];
+    mockChart.chartOptions = [];
+    Object.assign(mockScale, { spacing: 10, offset: 0, priceAtTop: 2, pricePerPx: 0.00001, width: 1000, height: 500 });
     page.routes = [];
     page.calls = [];
     store.dispatch(setCredentials({ accessToken: 'tok', user: { id: 'u1' } as never }));

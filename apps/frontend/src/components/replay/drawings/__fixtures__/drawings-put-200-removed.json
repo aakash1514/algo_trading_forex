@@ -1,0 +1,1 @@
+{"version":2,"drawings":[{"id":"c1b61afc-74b5-4cea-8052-a1f4916db50c","type":"trendLine","a":{"time":1647451800,"price":1.10012},"b":{"time":1647453300,"price":1.10245}},{"id":"aa7599fe-6a87-4f35-99ff-e0ccc408c208","type":"position","side":"LONG","start":1647453000,"end":1647454800,"entry":1.1015,"stopLoss":1.1005,"takeProfit":1.1035,"lots":1}]}

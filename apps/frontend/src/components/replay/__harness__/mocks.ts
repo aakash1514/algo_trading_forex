@@ -24,7 +24,16 @@ export const mockChart = {
   markers: [] as { time: number; text: string; color: string }[][],
   crosshair: null as CrosshairHandler | null,
   indicators: [] as MockIndicatorSeries[],
+  // series primitives attached to the candles (the drawings) and every chart.applyOptions call
+  primitives: [] as unknown[],
+  chartOptions: [] as Record<string, unknown>[],
 };
+
+// The chart's scales in the specs: bar (logical index) i at x = offset + i x spacing, and
+// price p at y = (priceAtTop - p) / pricePerPx; the price pane is width x height
+export const mockScale = { spacing: 10, offset: 0, priceAtTop: 2, pricePerPx: 0.00001, width: 1000, height: 500 };
+export const xOfLogical = (l: number) => mockScale.offset + l * mockScale.spacing;
+export const yOfPrice = (p: number) => (mockScale.priceAtTop - p) / mockScale.pricePerPx;
 
 // The panes in use: the candles' (0) and every pane holding an indicator series not removed
 export const mockPanes = () => 1 + new Set(mockChart.indicators.filter((s) => !s.removed && s.pane > 0).map((s) => s.pane)).size;
@@ -55,15 +64,24 @@ export const chartLibrary = {
         setData: (d: unknown[]) => mockChart.setData.push(d),
         update: (b: { time: number; close: number }) => mockChart.update.push(b),
         applyOptions: () => undefined,
+        attachPrimitive: (p: unknown) => mockChart.primitives.push(p),
+        detachPrimitive: (p: unknown) => { mockChart.primitives = mockChart.primitives.filter((x) => x !== p); },
+        priceToCoordinate: (p: number) => yOfPrice(p),
+        coordinateToPrice: (y: number) => mockScale.priceAtTop - y * mockScale.pricePerPx,
       };
     },
+    paneSize: () => ({ width: mockScale.width, height: mockScale.height }),
     removeSeries: (api: { mock?: MockIndicatorSeries }) => { if (api.mock) api.mock.removed = true; },
     panes: () => Array.from({ length: mockPanes() }, () => ({ setStretchFactor: () => undefined })),
-    applyOptions: () => undefined,
+    applyOptions: (o: Record<string, unknown>) => { mockChart.chartOptions.push(o); },
     subscribeCrosshairMove: (h: CrosshairHandler) => { mockChart.crosshair = h; },
     unsubscribeCrosshairMove: () => { mockChart.crosshair = null; },
     remove: () => undefined,
-    timeScale: () => ({ setVisibleLogicalRange: () => undefined }),
+    timeScale: () => ({
+      setVisibleLogicalRange: () => undefined,
+      logicalToCoordinate: (l: number) => xOfLogical(l),
+      coordinateToLogical: (x: number) => (x - mockScale.offset) / mockScale.spacing,
+    }),
   }),
 };
 

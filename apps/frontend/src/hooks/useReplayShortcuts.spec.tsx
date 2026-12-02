@@ -19,11 +19,11 @@ function allowed(): ReplayActions {
 
 let targets: ReplayShortcutTargets;
 let prepare: jest.Mock;
-function mount(change: Partial<ReplayActions> = {}, helpOpen = false) {
+function mount(change: Partial<ReplayActions> = {}, helpOpen = false, drawingBusy = { current: false }) {
   prepare = jest.fn();
   const orderPanel = createRef<OrderPanelHandle>() as { current: OrderPanelHandle | null };
-  orderPanel.current = { prepare };
-  targets = { actions: { ...allowed(), ...change }, orderPanel, helpOpen, toggleHelp: jest.fn(), closeHelp: jest.fn() };
+  orderPanel.current = { prepare, prepareFrom: jest.fn() };
+  targets = { actions: { ...allowed(), ...change }, orderPanel, helpOpen, toggleHelp: jest.fn(), closeHelp: jest.fn(), drawingBusy };
   return renderHook(() => useReplayShortcuts(targets));
 }
 
@@ -79,6 +79,16 @@ describe('useReplayShortcuts: keys and handlers', () => {
 });
 
 describe('useReplayShortcuts: ignored', () => {
+  it('while a drawing tool is active or a note is being edited, Esc included (the drawings take it)', () => {
+    const busy = { current: true };
+    mount({}, true, busy);
+    for (const key of [...ALL_KEYS, 'Escape']) expect(press(key)).toBe(true);
+    expect(calls()).toEqual(none);
+    busy.current = false;
+    expect(press(' ')).toBe(false);
+    expect(calls()).toEqual({ ...none, playPause: 1 });
+  });
+
   it.each([['ctrlKey'], ['metaKey'], ['altKey']])('with %s held (browser shortcuts)', (modifier) => {
     mount();
     for (const key of ALL_KEYS) expect(press(key, { [modifier]: true })).toBe(true);

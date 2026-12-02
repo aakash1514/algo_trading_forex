@@ -9,6 +9,7 @@ import { ReplayEmitter } from '../playback/replay-emitter';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { RenameSessionDto } from './dto/rename-session.dto';
 import { ReplayIndicatorsService } from './indicators.service';
+import { ReplayDrawingsService } from './drawings.service';
 import { ReplaySessionService } from './session.service';
 import { ReplayTradesService } from './trades.service';
 
@@ -28,6 +29,7 @@ export class ReplaySessionController {
     private readonly emitter: ReplayEmitter,
     private readonly trades: ReplayTradesService,
     private readonly indicators: ReplayIndicatorsService,
+    private readonly drawings: ReplayDrawingsService,
   ) {}
 
   // POST /api/replay/sessions — 201 PAUSED, the user's current session; a playing session
@@ -112,5 +114,27 @@ export class ReplaySessionController {
       throw new PayloadTooLargeException(`At most ${MAX_INDICATORS_BODY} bytes of indicator settings`);
     }
     return this.indicators.save(req.user.id, id, body);
+  }
+
+  // GET /api/replay/sessions/:id/drawings — { version, drawings } ({ 0, [] } when none were
+  // saved); any status, 404 for a session that isn't the user's
+  @Get(':id/drawings')
+  getDrawings(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.drawings.get(req.user.id, id);
+  }
+
+  // PUT /api/replay/sessions/:id/drawings { version, drawings } — replaces the list; 400 by
+  // @forexedge/common/replay-drawings' rules, 409 when version is stale. The body (at most
+  // 256 KB) is read by drawingsBodyReader, then checked by that validator, not a DTO class.
+  @Put(':id/drawings')
+  saveDrawings(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    return this.drawings.save(req.user.id, id, body);
+  }
+
+  // GET /api/replay/sessions/:id/contract — the pair's contract spec and the commission, for
+  // the chart's position tool; read-only, any status, 404 for a session that isn't the user's
+  @Get(':id/contract')
+  getContract(@Req() req: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.drawings.contract(req.user.id, id);
   }
 }
