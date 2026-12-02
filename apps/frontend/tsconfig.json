@@ -40,6 +40,9 @@
   "references": [
     {
       "path": "../../libs/trading-sim"
+    },
+    {
+      "path": "../../libs/common"
     }
   ]
 }

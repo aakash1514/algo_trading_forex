@@ -1,0 +1,1 @@
+{"version":1,"indicators":[{"id":"ddad2530-a9bd-4f8c-8a1f-5b21b87d3ca8","type":"EMA","visible":true,"settings":{"period":20,"source":"close","color":"#38bdf8","lineWidth":2}},{"id":"0f89a0bb-1aaf-4197-bcc4-88251bc8f3df","type":"RSI","visible":true,"settings":{"period":14,"source":"close","upperLevel":70,"lowerLevel":30,"color":"#c084fc","lineWidth":2}}]}

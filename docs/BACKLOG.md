@@ -7,6 +7,14 @@ says when.
 
 Done on branch `replay-improvements`: keyboard shortcuts (2026-11-20, was item 1); calendar events on the replay
 chart, paged closed-trade history and replay statistics (2026-11-23, were items 2-4; plans in `docs/plans/`).
+Done on branch `replay-indicators` (2026-11-27): built-in indicators on the replay chart (SMA, EMA, Bollinger
+Bands, RSI, MACD, ATR, Stochastic; saved per session; `docs/plans/replay-indicators.md`). VWAP is item 16.
+Done on branch `replay-drawings` (2026-12-02): drawing tools and the Long/Short position tool on the replay chart
+(saved per session; `docs/plans/replay-drawings.md`). Follow-ups are items 18-20.
+Done on branch `replay-sessions` (2026-11-24): "My replays" (several sessions per user, one playing, titles,
+switching, read-only ended sessions; `docs/plans/replay-sessions.md`). **Resolved: ended sessions are kept
+forever** — on purpose (their trades and statistics stay reviewable); the user can now delete an ENDED session with
+its trades.
 
 2. **Calendar history before 2021.** The replay chart marks only the events `economic_events` holds: inside the
    replay history (2010-2022) that is the FOMC decisions of 2021-2022 (the Fed's calendar page starts in 2021; ECB
@@ -18,6 +26,41 @@ chart, paged closed-trade history and replay statistics (2026-11-23, were items 
     shape change breaks the build.** Today `StepResult` (replay-service `playback.service.ts`) and `CommandAck`
     (`replay.gateway.ts`) are copied by hand into `apps/frontend/src/types/replay.types.ts`; the frontend tests type
     their acks against the copy, so a change on the server side alone compiles and passes.
+14. **Custom indicators in a Pine-like scripting language** (own interpreter, no `eval`). A small, sandboxed
+    language evaluated over the replay's bars up to the clock only (never a later bar), with its own parser and
+    interpreter: no `eval`, `Function` or dynamic imports, bounded loops and time. Indicator rows would belong to a
+    session and be deleted with it (`REPLAY_SESSION_CHILD_TABLES`).
+16. **VWAP needs a licensed source of real traded volume; Dukascopy bid/ask volume is SWFX liquidity, not traded
+    volume.** (Owner decision 2026-11-27, `docs/plans/replay-indicators.md`.) The history's `bid_volume`/`ask_volume`
+    are Dukascopy's `IBar.getVolume()`: the liquidity available on its SWFX venue, not what traded, and spot FX has
+    no consolidated traded volume. No tick counts are stored either. VWAP stays out of the indicator picker and the
+    validator's whitelist until such a source exists.
+17. **Fixed (2026-11-29): `apps/replay-service/src/guarantees/no-future-data.db.spec.ts` counted too few bars
+    under parallel load.** Cause: the test's own driver, not the data. It played at 500 ms per bar for a fixed
+    `sleep(2_300)`; each bar is a DB transaction, so with every DB suite running on 2 workers only one bar played
+    in that window (5 `bar` events in total instead of >= 6, seen once on 2026-11-27). The three no-look-ahead
+    checks in the same file (no market time after the clock, current bars equal their M1 rebuild, history bars
+    equal their aggregate rows) passed on the very same events. Suites share no data (each has its own temporary
+    login and users), and the test signs a 15-minute token, so no expiry either. Fix: play waits for 3 `bar` events
+    (30 s deadline) instead of a fixed sleep.
+18. **Drawings, not built in V1** (`docs/plans/replay-drawings.md` §7): pending/limit orders from the position
+    tool's drawn entry (needs a pending-order engine in replay-service; today "Place order from this" fills a market
+    order and says the entry differs), per-drawing colours and styles, templates, copying drawings between sessions,
+    undo/redo, nudging anchors with the keyboard.
+19. **domain-service's `PipCalculatorService.calculatePipValue` duplicates `pipValueUsd`** (owner-approved note,
+    2026-11-29). It has its own inline formula, rounds to 2 dp (order-service's `pipValueUsd` rounds to 4) and prices
+    from the live Redis `mid`. Nothing in replay uses it; make it call `@forexedge/common/money` (`quoteToUsdRate`,
+    `pipValueUsd`) so there is one pip formula.
+20. **The position tool's outcome has no memory.** It is recomputed from the bars shown at every bar (so it is the
+    same however the chart got there). While the current bar grows, a "TP hit" in that bar can become "both in one
+    bar — order unknown" if the same bar later reaches the stop too, although the user saw the target first. Showing
+    the order inside a bar would need the bar's minutes (replay-service could send the M1 path of the current bar).
+15. **Flaky under parallel load: `apps/replay-service/src/guarantees/lifecycle.db.spec.ts`, "an expiring token
+    without a reauth: authExpired, disconnected, a playing replay paused as DISCONNECT".** It signs a token that
+    expires in 2-3 s, then creates, connects, sets the speed, plays and waits for one bar. With every DB suite running
+    in parallel on the laptop, the token can expire before the first bar ("no bar within 5000 ms", seen once on
+    2026-11-23; passes alone). Fix: issue the short token after the first bar (reauth with it), or give the step its
+    own deadline, so the expiry is measured from a known point instead of from the start of the test.
 
 ## Deployment (step 7)
 
