@@ -64,6 +64,7 @@
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": ["default", "^production"],
+      "dependsOn": ["^typecheck"],
       "options": {
         "commands": [
           "tsc --noEmit -p apps/frontend/tsconfig.json",

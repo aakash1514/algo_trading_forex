@@ -77,6 +77,23 @@ export function logicalToTime(axis: TimeAxis, logical: number): number | null {
   return times[i];
 }
 
+// x of a logical index that may be a fraction, from the x of whole indexes only.
+//
+// lightweight-charts' timeScale().logicalToCoordinate only handles whole bar numbers: for a
+// fraction it returns 0 (5.2.0, TimeScale.indexToCoordinate: `if (... !isInteger(index)) return 0`),
+// i.e. the chart's left edge, with no error. A 1m anchor on a 5m or 1h chart is a fraction
+// (16:39 on 5m is bar 16:35 + 0.8), so it was drawn at x = 0 and the drawing disappeared off
+// the left edge. The time scale is linear in the index (x = width - (base - index) x spacing),
+// so the x of a fraction is exactly the straight line between its two whole neighbours.
+export function fractionalLogicalToX(wholeToX: (index: number) => number | null, logical: number): number | null {
+  if (!Number.isFinite(logical)) return null;
+  const i = Math.floor(logical);
+  const x0 = wholeToX(i);
+  if (logical === i || x0 === null) return x0;
+  const x1 = wholeToX(i + 1);
+  return x1 === null ? null : x0 + (logical - i) * (x1 - x0);
+}
+
 export function timeToX(axis: TimeAxis, conv: Converter, t: number): number | null {
   const logical = timeToLogical(axis, t);
   return logical === null ? null : conv.logicalToX(logical);
