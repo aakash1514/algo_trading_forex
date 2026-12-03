@@ -459,7 +459,10 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
     vertical line, rectangle, Fibonacci (fixed levels), text note (1-200 code points, plain text drawn with canvas
     `fillText`), and the Long/Short position tool. **Anchors are (UTC seconds, price), never pixels**; time <-> x goes
     through the logical index (`lib/drawings/geometry.ts`: interpolated between bars, extended past both ends), so a
-    drawing survives zoom, scroll and timeframe changes. One series primitive draws all (`chart-drawings.ts`); shapes
+    drawing survives zoom, scroll and timeframe changes. lightweight-charts' `logicalToCoordinate` answers whole bar
+    numbers only (a fraction is x = 0, silently): always go through `fractionalLogicalToX` (the spec mock answers
+    like the library). `ReplayChart` creates the chart in a `useLayoutEffect`, so it exists before any passive
+    effect that feeds it (a list already cached at mount was lost otherwise; `ReplayDrawingsRender.spec.tsx`). One series primitive draws all (`chart-drawings.ts`); shapes
     and hit-testing are pure (`lib/drawings/shapes.ts`). Saved per session in `replay_session_drawings` (jsonb list +
     version, ON DELETE CASCADE, in `REPLAY_SESSION_CHILD_TABLES`), `GET`/`PUT /sessions/:id/drawings`, owner-scoped
     (404), any status, validated by `@forexedge/common/replay-drawings` (pure, no imports; max 200, exact keys, time

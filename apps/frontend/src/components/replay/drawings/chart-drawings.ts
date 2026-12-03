@@ -4,7 +4,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Anchor, Drawing } from '@forexedge/common/replay-drawings';
-import { pointToAnchor, timeframeSeconds, type Converter, type MagnetBar, type Point, type TimeAxis } from '../../../lib/drawings/geometry';
+import { fractionalLogicalToX, pointToAnchor, timeframeSeconds, type Converter, type MagnetBar, type Point, type TimeAxis } from '../../../lib/drawings/geometry';
 import { drawingShape, hitTest, TEXT_LINE_HEIGHT, TEXT_PADDING, type DrawingShape, type Hit } from '../../../lib/drawings/shapes';
 import type { ReplayBar } from '../../../types/replay.types';
 
@@ -123,11 +123,12 @@ export class ChartDrawings {
     return this.axis;
   }
 
-  // The chart's current scales
+  // The chart's current scales. The library converts whole bar numbers only (a fraction would
+  // come back as x = 0), so a fraction is interpolated between its two whole neighbours.
   converter(): Converter {
     const ts = this.chart.timeScale();
     return {
-      logicalToX: (l) => ts.logicalToCoordinate(l as Logical),
+      logicalToX: (l) => fractionalLogicalToX((i) => ts.logicalToCoordinate(i as Logical), l),
       xToLogical: (x) => ts.coordinateToLogical(x),
       priceToY: (p) => this.series.priceToCoordinate(p),
       yToPrice: (y) => this.series.coordinateToPrice(y),

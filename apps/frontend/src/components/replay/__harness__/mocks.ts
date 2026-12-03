@@ -79,7 +79,9 @@ export const chartLibrary = {
     remove: () => undefined,
     timeScale: () => ({
       setVisibleLogicalRange: () => undefined,
-      logicalToCoordinate: (l: number) => xOfLogical(l),
+      // as lightweight-charts 5.2.0 answers: whole bar numbers only, a fraction is x = 0
+      // (TimeScale.indexToCoordinate: `if (this.isEmpty() || !isInteger(index)) return 0`)
+      logicalToCoordinate: (l: number) => (Number.isInteger(l) ? xOfLogical(l) : 0),
       coordinateToLogical: (x: number) => (x - mockScale.offset) / mockScale.spacing,
     }),
   }),

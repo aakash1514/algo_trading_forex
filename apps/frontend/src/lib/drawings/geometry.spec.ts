@@ -1,7 +1,7 @@
 import { validateDrawingsRequest } from '@forexedge/common/replay-drawings';
 import { realBars } from '../indicators/__test__/real-bars';
 import {
-  anchorToPoint, logicalToTime, pointToAnchor, shiftAnchor, timeframeSeconds, timeToLogical, type Converter, type TimeAxis,
+  anchorToPoint, fractionalLogicalToX, logicalToTime, pointToAnchor, shiftAnchor, timeframeSeconds, timeToLogical, type Converter, type TimeAxis,
 } from './geometry';
 
 // Real bars: EUR/USD 1m on 2022-03-16 (components/replay/__fixtures__/state-calendar-before)
@@ -103,5 +103,26 @@ describe('drawing geometry', () => {
     expect(shiftAnchor(axis1m, { time: t, price: 1.1 }, 0, 0.0002, 5)).toEqual({ time: t, price: 1.1002 });
     expect(shiftAnchor(axis1m, { time: axis1m.times[10], price: 1.1 }, 3, 0, 5)).toEqual({ time: axis1m.times[13], price: 1.1 });
     expect(shiftAnchor(axis1m, { time: axis1m.times[10], price: 0.0001 }, 0, -0.0002, 5)).toBeNull();
+  });
+});
+
+describe('fractionalLogicalToX', () => {
+  // lightweight-charts 5.2.0's logicalToCoordinate: whole bar numbers only, a fraction is x = 0
+  const library = (l: number) => (Number.isInteger(l) ? 600 - (499 - l) * 8 : 0);
+
+  it('interpolates a fraction between its two whole neighbours (the library alone would say 0)', () => {
+    expect(library(440.8)).toBe(0);
+    // 16:39 on a 5m chart: bar 16:35 (index 440 here) + 4/5
+    expect(fractionalLogicalToX(library, 440.8)).toBeCloseTo(library(440) + 0.8 * 8, 9);
+    expect(fractionalLogicalToX(library, 440)).toBe(library(440));
+    // past either end of the bars too (the scale is linear there as well)
+    expect(fractionalLogicalToX(library, -2.25)).toBeCloseTo(library(-3) + 0.75 * 8, 9);
+    expect(fractionalLogicalToX(library, 503.5)).toBeCloseTo(library(503) + 0.5 * 8, 9);
+  });
+
+  it('is null when the chart has no x for a neighbour, or for a non-number', () => {
+    expect(fractionalLogicalToX(() => null, 3.5)).toBeNull();
+    expect(fractionalLogicalToX((i) => (i === 3 ? 10 : null), 3.5)).toBeNull();
+    expect(fractionalLogicalToX(library, Number.NaN)).toBeNull();
   });
 });

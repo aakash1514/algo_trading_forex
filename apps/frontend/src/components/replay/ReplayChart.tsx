@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createChart, createSeriesMarkers, CandlestickSeries } from 'lightweight-charts';
 import type {
   CandlestickData, IChartApi, ISeriesApi, ISeriesMarkersPluginApi, MouseEventParams, Time, UTCTimestamp,
@@ -90,7 +90,13 @@ export function ReplayChart() {
   const latest = useRef({ bars, currentBar, priceDecimals, timeframe });
   latest.current = { bars, currentBar, priceDecimals, timeframe };
 
-  useEffect(() => {
+  // The chart is created in a layout effect: React runs every layout effect of a commit before
+  // any passive effect, so the chart and its layers exist when the effects that feed them run.
+  // Those include useDrawingTools' (the saved list, the selection) and the position label's,
+  // which are declared above this one (hooks run in order). As a passive effect declared here,
+  // the chart was created after them: a list already in RTK Query's cache at mount (reopening
+  // a session, the ended view) was handed to a layer that didn't exist yet, and never again.
+  useLayoutEffect(() => {
     if (!containerRef.current) return;
     const chart = createChart(containerRef.current, {
       ...CHART_OPTIONS,
