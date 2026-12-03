@@ -89,8 +89,9 @@ def build_server(deps: _Deps) -> FastMCP:
 
     @tool
     def get_market_stats(pair: Pair, timeframe: Timeframe, from_date: str, to_date: str) -> str:
-        """Return, up/down bars, high/low, average range and spread, volatility and max drawdown over
-        an inclusive UTC date range (YYYY-MM-DD, within 2010-01-01..2022-12-30), from mid prices."""
+        """Return, up/down bars, high/low, highest/lowest close, first/last close, average range and
+        spread, volatility and max drawdown over an inclusive UTC date range (YYYY-MM-DD, within
+        2010-01-01..2022-12-30), from mid prices. Bar times (*_time_utc) are each bar's UTC open."""
         return _run(lambda: data.get_market_stats(deps.conn, pair, timeframe, from_date, to_date))
 
     @tool

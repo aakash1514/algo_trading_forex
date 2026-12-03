@@ -69,6 +69,13 @@ def test_market_stats_equal_the_independent_sql(conn: Conn, pair: str, tf: str, 
     assert tool["high_time_utc"] == iso_utc(sql["high_bucket"])
     assert tool["low_price"] == price(sql["low_l2"], pair)
     assert tool["low_time_utc"] == iso_utc(sql["low_bucket"])
+    assert tool["first_close_price"] == price(sql["first_c2"], pair)
+    assert tool["highest_close_price"] == price(sql["high_close_c2"], pair)
+    assert tool["highest_close_time_utc"] == iso_utc(sql["high_close_bucket"])
+    assert tool["lowest_close_price"] == price(sql["low_close_c2"], pair)
+    assert tool["lowest_close_time_utc"] == iso_utc(sql["low_close_bucket"])
+    assert tool["lowest_close_price"] <= tool["first_close_price"] <= tool["highest_close_price"]
+    assert tool["lowest_close_price"] <= tool["last_close_price"] <= tool["highest_close_price"]
     assert (tool["up_bars_count"], tool["down_bars_count"], tool["flat_bars_count"]) == (
         sql["up_bars"],
         sql["down_bars"],
@@ -98,6 +105,43 @@ def test_d1_window_monday_to_wednesday_holds_only_whole_bars(conn: Conn) -> None
     assert tool["bars_count"] == 2
     assert (tool["first_bar_utc"], tool["last_bar_utc"]) == ("2022-03-14T21:00:00Z", "2022-03-15T21:00:00Z")
     assert tool["realized_vol_per_bar_pct"] is None  # one return only
+
+
+def _raw_close_extreme(conn: Conn, pair: str, start: str, last: str, order: str) -> tuple[datetime, Decimal]:
+    """Direct query on the 1d bars, not stats_check.sql: (bucket, mid close) of the highest/lowest close."""
+    row = conn.execute(
+        f"SELECT bucket, (bid_close + ask_close)::numeric FROM historical_candles_1d "
+        f"WHERE pair = %s AND bucket >= %s AND bucket <= %s ORDER BY bid_close + ask_close {order}, bucket LIMIT 1",
+        (pair, start, last),
+    ).fetchone()
+    assert row is not None
+    return row[0], row[1]
+
+
+def test_highest_close_is_a_close_not_the_high(conn: Conn) -> None:
+    # EUR/USD 2021: the highest close and the highest high fall on the same daily bar with different values,
+    # so returning the high (or another bar's close) shows in the value
+    tool = get_market_stats(conn, "EUR/USD", "1d", "2021-01-01", "2021-12-31")
+    bucket, c2 = _raw_close_extreme(conn, "EUR/USD", "2021-01-01T00:00Z", "2021-12-31T00:00Z", "DESC")
+    assert tool["highest_close_price"] == price(c2, "EUR/USD")
+    assert tool["highest_close_time_utc"] == iso_utc(bucket) == "2021-01-05T22:00:00Z"
+    assert tool["highest_close_price"] < tool["high_price"]
+    low_bucket, low_c2 = _raw_close_extreme(conn, "GBP/USD", "2020-01-01T00:00Z", "2020-12-31T00:00Z", "ASC")
+    gbp = get_market_stats(conn, "GBP/USD", "1d", "2020-01-01", "2020-12-31")
+    assert gbp["lowest_close_price"] == price(low_c2, "GBP/USD")
+    assert gbp["lowest_close_time_utc"] == iso_utc(low_bucket) == "2020-03-18T21:00:00Z"
+    assert gbp["lowest_close_price"] > gbp["low_price"]
+
+
+def test_the_to_date_is_inclusive_for_close_extremes(conn: Conn) -> None:
+    # 2021-01-04..06: the daily bars opening Mon 22:00 and Tue 22:00 UTC are whole inside the window; the
+    # Tuesday-evening bar holds the highest close of 2021, so dropping the To day's bars loses it
+    tool = get_market_stats(conn, "EUR/USD", "1d", "2021-01-04", "2021-01-06")
+    assert tool["bars_count"] == 2
+    assert tool["highest_close_time_utc"] == tool["last_bar_utc"] == "2021-01-05T22:00:00Z"
+    assert tool["highest_close_price"] == tool["last_close_price"]
+    assert tool["lowest_close_time_utc"] == tool["first_bar_utc"] == "2021-01-04T22:00:00Z"
+    assert tool["lowest_close_price"] == tool["first_close_price"]
 
 
 def test_bars_equal_the_raw_rows(conn: Conn) -> None:

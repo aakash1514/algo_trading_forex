@@ -30,8 +30,8 @@ is `research_demo`'s EUR/USD 2022 run. `error-audusd` is the real refusal for a 
 | `4b3fb2d29e00b12995010a1bc2e1f61945edc6f1e016786a504e1aae9e226acb` | tools/bars-usdjpy-2022-03-1d.json |
 | `e293ef56c59b8cdf9ee161cb623c3f2c537354ade378858920f3f9e4ab599d6d` | tools/error-audusd.json |
 | `38123405dea89fb504e50474bb1beca6eacc03bc2366863bee649d25266142b2` | tools/ml-evaluation-eurusd.json |
-| `0319abafdab83696a38fa904096b10c4a6f5838df2018466ad5eeec2d4765076` | tools/stats-eurusd-2022-1d.json |
-| `9a7680c97097b9d201bb41ba24c5f950c758eaad15869d2d5873e417b4659e10` | tools/stats-xauusd-2020-1d.json |
+| `19033f4407ff8caa45bcf66268e59c8fd54294d1bf3caf8977efaaf94ba0e5e7` | tools/stats-eurusd-2022-1d.json |
+| `bd469bb69597ab468b7a1cae0a37f46a146dcb47be40b8b16a27abc0d77238ad` | tools/stats-xauusd-2020-1d.json |
 
 ## transcripts/: real LLM transcripts (agent tests)
 

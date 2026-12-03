@@ -6,6 +6,9 @@ the bid and ask highs/lows, as stored per bar):
   return_pct                  (c[n-1] - o[0]) / o[0] x 100
   up/down/flat_bars_count     c > o / c < o / c = o, compared exactly in points
   high_price, low_price       highest h / lowest l (earliest bar on a tie), with its bar time
+  first_close_price           c[0] (last_close_price is c[n-1], the close used by return_pct)
+  highest/lowest_close_price  highest c / lowest c (earliest bar on a tie), with its bar time
+  *_time_utc                  a bar's time is its UTC open (bucket); 4h and 1d bars close at 17:00 New York
   avg_range_pips              mean(h - l) / pip
   avg_spread_pips             mean(ask close - bid close) / pip
   realized_vol_per_bar_pct    sample stdev of ln(c[t] / c[t-1]), t = 1..n-1, x 100 (null below 2 returns)
@@ -145,6 +148,8 @@ def get_market_stats(conn: Conn, pair: str, timeframe: str, from_day: str, to_da
 
     hi = max(range(n), key=lambda i: (h2[i], -i))
     lo = min(range(n), key=lambda i: (l2[i], i))
+    hi_c = max(range(n), key=lambda i: (c2[i], -i))
+    lo_c = min(range(n), key=lambda i: (c2[i], i))
     returns = [math.log(c2[i] / c2[i - 1]) for i in range(1, n)]
     vol = statistics.stdev(returns) * 100 if len(returns) >= 2 else None
     peak, dd = o2[0], 0.0
@@ -162,6 +167,7 @@ def get_market_stats(conn: Conn, pair: str, timeframe: str, from_day: str, to_da
         "price_decimals": cov.price_decimals,
         "bars_count": n,
         "first_open_price": _price(o2[0], cov),
+        "first_close_price": _price(c2[0], cov),
         "last_close_price": _price(c2[-1], cov),
         "return_pct": _r((c2[-1] - o2[0]) / o2[0] * 100),
         "up_bars_count": sum(1 for a, b in zip(o2, c2, strict=True) if b > a),
@@ -171,6 +177,10 @@ def get_market_stats(conn: Conn, pair: str, timeframe: str, from_day: str, to_da
         "high_time_utc": iso_utc(rows[hi][0]),
         "low_price": _price(l2[lo], cov),
         "low_time_utc": iso_utc(rows[lo][0]),
+        "highest_close_price": _price(c2[hi_c], cov),
+        "highest_close_time_utc": iso_utc(rows[hi_c][0]),
+        "lowest_close_price": _price(c2[lo_c], cov),
+        "lowest_close_time_utc": iso_utc(rows[lo_c][0]),
         "avg_range_pips": _r(sum(h - lo_ for h, lo_ in zip(h2, l2, strict=True)) / (2 * n * ppp)),
         "avg_spread_pips": _r(sum(int(r[8] - r[4]) for r in rows) / (n * ppp)),
         "realized_vol_per_bar_pct": None if vol is None else _r(vol),

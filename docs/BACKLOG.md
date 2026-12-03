@@ -103,6 +103,10 @@ replay-service takes a `reauth`), and `/health/live` + `/health/ready` on every 
     summary would cost quota and could produce unverified numbers.
 24. **Search ranking.** Results are ordered like the list (last question first), not by relevance; the `english`
     text configuration stems words but doesn't know pair names (EUR/USD is two tokens).
+26. **Verifier: bind a price claim to its field.** The verifier matches a price claim against any `_price` field of
+    the cited call; bind each claim to the specific field it names (e.g. highest close vs highest high). Today a
+    wrong-field value that exists in the same result verifies; only the eval's expected values catch it
+    (branch `research-close-stats`).
 
 research-agent: report 1d/4h bars by trading date (NY 17:00 close), not the bar’s UTC open time (e.g. the 2020 gold high is the 2020-08-07 session, reported as 2020-08-06).
 

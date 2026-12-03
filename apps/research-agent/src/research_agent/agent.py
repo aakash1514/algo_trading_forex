@@ -103,6 +103,10 @@ RULES = (
     claims. If a tool returns OUT_OF_DATA, do the same.""",
     """5. Ranges longer than 50 bars: use get_market_stats, not get_bars. Use as few tool calls as you can.""",
     """6. For questions about a return or % change, use get_market_stats and report return_pct.""",
+    """7. For the highest or lowest close use get_market_stats' highest_close_price / lowest_close_price
+    (high_price and low_price are intrabar extremes, not closes; first_close_price and last_close_price are the
+    period's first and last close). A *_time_utc value is the bar's UTC open time: say so, e.g. "on the daily bar
+    opening 2022-03-14 21:00 UTC" (4h and 1d bars close at 17:00 New York).""",
 )
 SYSTEM_PROMPT = _squash(INTRO) + "\n\nRules:\n" + "\n".join(_squash(r) for r in RULES)
 
