@@ -1,14 +1,17 @@
 """Opt-in live evaluation (uses free-tier LLM quota; not part of the test suite).
 
-Asks 10 real questions through the real agent (model from RESEARCH_LLM_MODEL, MCP tools, verifier)
+Asks 12 real questions through the real agent (model from RESEARCH_LLM_MODEL, MCP tools, verifier)
 as the research_demo user, and checks each report against expectations computed independently:
 the market numbers by sql/stats_check.sql and raw bars, the backtest numbers from the backtest:verify
 reports (SQL reproduction from M1), the ML numbers from ml-service's own artifacts
-(models/evaluation.json and the offline test predictions models/*-test.npz).
+(models/evaluation.json and the offline test predictions models/*-test.npz). The two close-price
+questions carry literal expectations next to the query that produced them (CLOSE_SQL); the query is
+run again before asking and must return the same row (else the eval stops: the data changed).
 
 A question passes when its type equals the expected type and, for an answer, the report is verified
 and every expected number is one of its claims (same unit, same sign, written as the verifier allows:
-prices at price_decimals, pct/pips with >= 3 significant digits, counts and USD exact). A refusal or
+prices at price_decimals, pct/pips with >= 3 significant digits, counts and USD exact), and every
+expected date (YYYY-MM-DD) appears in the answer. A refusal or
 not_in_data passes with the expected type and no claims. A type mismatch fails even if the numbers
 verify. Questions are spaced to respect the 8K tokens-per-minute free limit.
 
@@ -41,6 +44,7 @@ from research_agent.agent import DEFAULT_MODEL, ResearchAgent, RunStats
 from research_agent.auth import ACCESS_TOKEN_CLAIMS, access_secret
 from research_agent.config import REPO_ROOT, SERVICE_ROOT
 from research_agent.db import connect
+from research_agent.domain import iso_utc
 from research_agent.report import Report
 
 ML_MODELS = REPO_ROOT / "apps" / "ml-service" / "models"
@@ -64,6 +68,87 @@ class Question:
     family: str
     expected_type: str
     numbers: list[Expected] = field(default_factory=list)
+    dates: list[str] = field(default_factory=list)  # must appear in the answer text
+
+
+# --- close-price expectations (literal; dev DB, 2026-12-03) ---------------------------------
+
+# Direct on the 1d bars, not via stats_check.sql or the tool. The window is the tool's: whole daily
+# bars inside [from 00:00 UTC, to + 1 day 00:00 UTC), i.e. bucket >= from AND bucket <= to 00:00.
+# close_points2 = bid_close + ask_close (twice the mid, integer points); the mid price is
+# close_points2 / 2 / 10^price_decimals (5 for EUR/USD and GBP/USD). order: DESC = highest, ASC = lowest;
+# ties go to the earliest bar.
+CLOSE_SQL = (
+    "SELECT bucket, bid_close + ask_close AS close_points2, count(*) OVER () AS bars "
+    "FROM historical_candles_1d WHERE pair = %(pair)s AND bucket >= %(start)s AND bucket <= %(last)s "
+    "ORDER BY bid_close + ask_close {order}, bucket LIMIT 1"
+)
+
+
+@dataclass(frozen=True)
+class CloseCase:
+    key: str
+    text: str
+    label: str
+    pair: str
+    start: str  # from 00:00 UTC
+    last: str  # the To day 00:00 UTC (last whole 1d bucket)
+    order: str
+    decimals: int
+    close_price: Decimal  # exact mid
+    bar_utc: str  # the bar's UTC open
+    bars: int
+
+
+CLOSE_CASES = (
+    # EUR/USD 2021 highest daily close: bucket 2021-01-05 22:00 UTC, close_points2 246531, 260 bars
+    CloseCase(
+        "close-high-eurusd-2021",
+        "What was the highest daily close of EUR/USD in 2021?",
+        "EUR/USD 2021 highest daily close",
+        "EUR/USD",
+        "2021-01-01T00:00:00Z",
+        "2021-12-31T00:00:00Z",
+        "DESC",
+        5,
+        Decimal("1.232655"),
+        "2021-01-05T22:00:00Z",
+        260,
+    ),
+    # GBP/USD 2020 lowest daily close: bucket 2020-03-18 21:00 UTC, close_points2 229729, 261 bars
+    CloseCase(
+        "close-low-gbpusd-2020",
+        "What was the lowest daily close of GBP/USD in 2020?",
+        "GBP/USD 2020 lowest daily close",
+        "GBP/USD",
+        "2020-01-01T00:00:00Z",
+        "2020-12-31T00:00:00Z",
+        "ASC",
+        5,
+        Decimal("1.148645"),
+        "2020-03-18T21:00:00Z",
+        261,
+    ),
+)
+
+
+def _check_close_case(case: CloseCase) -> None:
+    """Runs CLOSE_SQL again: the literal expectation must still be what the data says."""
+    with connect() as c:
+        row = c.execute(
+            CLOSE_SQL.format(order={"DESC": "DESC", "ASC": "ASC"}[case.order]),
+            {"pair": case.pair, "start": case.start, "last": case.last},
+        ).fetchone()
+    if row is None:
+        raise RuntimeError(f"{case.key}: no bars")
+    bucket, points2, bars = row
+    if not (isinstance(bucket, datetime) and isinstance(points2, int) and isinstance(bars, int)):
+        raise RuntimeError(f"{case.key}: unexpected row {row!r}")
+    got = (iso_utc(bucket), Decimal(points2) / 2 / Decimal(10) ** case.decimals, int(bars))
+    if got != (case.bar_utc, case.close_price, case.bars):
+        raise RuntimeError(
+            f"{case.key}: the data changed: expected {case.bar_utc, case.close_price, case.bars}, got {got}"
+        )
 
 
 # --- independent expectations ------------------------------------------------------------
@@ -121,6 +206,8 @@ def _npz(path: Path) -> dict[str, list[int]]:
 
 
 def questions() -> list[Question]:
+    for case in CLOSE_CASES:
+        _check_close_case(case)
     gold = _stats_sql("XAU/USD", "1d", "2020-01-01", "2020-12-31")
     eur = _stats_sql("EUR/USD", "1d", "2022-01-01", "2022-12-30")
     eur21 = _stats_sql("EUR/USD", "1d", "2021-01-01", "2021-12-31")
@@ -218,6 +305,16 @@ def questions() -> list[Question]:
             "not_in_data",
             "not_in_data",
         ),
+    ] + [
+        Question(
+            k.key,
+            k.text,
+            "market stats (close extremes, bar date)",
+            "answer",
+            [Expected(k.close_price, "price", k.label)],
+            [k.bar_utc[:10]],
+        )
+        for k in CLOSE_CASES
     ]
 
 
@@ -265,7 +362,12 @@ class Outcome:
     def numbers_ok(self) -> bool:
         if self.question.expected_type != "answer":
             return self.report.claims == []
-        return self.report.verification.ok and bool(self.numbers) and all(ok for _, ok in self.numbers)
+        return (
+            self.report.verification.ok
+            and bool(self.numbers)
+            and all(ok for _, ok in self.numbers)
+            and all(d in self.report.answer for d in self.question.dates)
+        )
 
     @property
     def passed(self) -> bool:
@@ -355,6 +457,8 @@ def render(outcomes: list[Outcome], title: str) -> str:
         lines.append(f"{i}. **{o.question.key}** ({o.report.type}, stop: {o.stats.stop_reason}): {o.report.answer}")
         for e, ok in o.numbers:
             lines.append(f"   - expected {e.label}: {_fmt(e.value)} {e.unit}: {'found' if ok else 'MISSING'}")
+        for d in o.question.dates:
+            lines.append(f"   - expected date {d} in the answer: {'found' if d in o.report.answer else 'MISSING'}")
         if not o.report.verification.ok:
             lines.append(f"   - verifier: {'; '.join(o.report.verification.failures)}")
     return "\n".join(lines) + "\n"
