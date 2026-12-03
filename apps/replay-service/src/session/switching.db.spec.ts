@@ -191,6 +191,25 @@ run('replay session switching (real DB, real minutes, replay login)', () => {
     for (const s of [a, b]) await svc.sessions.end(userId, s.id);
   });
 
+  it('reopening a session paused by another tab makes it the user\'s again: USER, not OTHER_TAB, and every socket is told', async () => {
+    const userId = await db.createUser();
+    const a = await create(userId);
+    const b = await create(userId, { instrument: 'XAU_USD' });
+    await svc.playback.open(userId, a.id);
+    // a second tab connects while the first is connected: A is paused as OTHER_TAB
+    expect((await svc.playback.connected(userId, true))?.session).toMatchObject({ id: a.id, pauseReason: 'OTHER_TAB' });
+    // that tab opens B; the first tab goes to My replays and opens A again
+    await svc.playback.open(userId, b.id);
+    const state = await svc.playback.open(userId, a.id);
+    expect(state.session).toMatchObject({ id: a.id, status: 'PAUSED', pauseReason: 'USER' });
+    expect(await row(a.id)).toMatchObject({ status: 'PAUSED', pauseReason: 'USER' });
+    expect(eventsFor(userId, 'status').at(-1)?.payload).toMatchObject({ id: a.id, status: 'PAUSED', pauseReason: 'USER' });
+    expect(eventsFor(userId, 'switched').at(-1)?.payload).toMatchObject({ openedSessionId: a.id });
+    // and it is controllable: play is accepted
+    expect(await svc.playback.play(userId, a.id)).toMatchObject({ id: a.id, status: 'PLAYING', pauseReason: null });
+    for (const s of [a, b]) await svc.sessions.end(userId, s.id);
+  });
+
   it('a restart pauses every playing session (one per user) and leaves the paused ones as they were; nothing conflicts', async () => {
     const userId = await db.createUser();
     const other = await db.createUser();

@@ -62,7 +62,8 @@ export interface StepResult {
 // Every pause records why (pause_reason, cleared by play):
 //   USER            pause
 //   OTHER_TAB       a socket connected while another socket of the user was connected
-//                   (replaces USER or DISCONNECT on a paused session; END_OF_DATA stays)
+//                   (replaces USER or DISCONNECT on a paused session; END_OF_DATA stays;
+//                   opening the session becomes USER again)
 //   DISCONNECT      the last socket left while playing (a lone reconnect keeps it)
 //   SERVER_RESTART  boot or clean stop
 //   END_OF_DATA     the clock reached the pair's last minute
@@ -169,6 +170,12 @@ export class PlaybackService implements OnModuleInit, OnModuleDestroy {
       return this.lock.run(target.id, async () => {
         await this.sessions.update({ id: target.id, userId }, { lastOpenedAt: new Date() });
         const s = await this.reload(target);
+        // Paused because another tab connected, and now opened by the user: it is theirs again, so the
+        // reason becomes USER ("Paused", not "opened in another tab") and every socket is told
+        if (s.status === 'PAUSED' && s.pauseReason === 'OTHER_TAB') {
+          await this.setStatus(s, 'PAUSED', 'USER');
+          this.announce(s, await this.pairs.get(s.pair));
+        }
         if (s.status !== 'ENDED') {
           const switched: SwitchedEvent = { pausedSessionIds: paused, openedSessionId: s.id };
           this.emitter.toUser(userId, 'switched', switched, s.clockTime);

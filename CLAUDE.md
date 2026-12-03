@@ -188,7 +188,9 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   invalidation refetches every loaded page); the answer is read by `useResearchStream` with fetch + ReadableStream
   (`SseParser`; EventSource can't send the bearer header), Stop = `AbortController.abort()`, a 401 before `start`
   refreshes once and asks again, nothing is re-sent after `start`. A `streaming` row that isn't this tab's is
-  polled every 2 s. Date groups use the browser's calendar days. Component tests use real recorded chat bodies
+  polled every 2 s. Another tab of the browser is told through `useChatChannel` (BroadcastChannel, chat id only,
+  on `start` and when the answer settles) and reads the chat again; another device's question shows when the tab
+  comes back to the front (focus / visibilitychange refetch in `ChatView`). Date groups use the browser's calendar days. Component tests use real recorded chat bodies
   (`components/research/chat/__fixtures__`, written by `record_chat_fixtures.py`, sha256 in its manifest; `.sse`
   files are `-text` in `.gitattributes`).
 - **Replay page (`/replay`, step 6b-2):** the server owns everything; the page keeps the latest copy in the `replay`
@@ -417,7 +419,8 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
     session, and the end of the history pauses with `endOfData`. **Single instance only** (in-process timers/lock).
   - **Pause reason** (`replay_sessions.pause_reason`, step 6b-2, in `state` and `status`; null unless PAUSED): USER
     (pause), OTHER_TAB (a socket connected while another of the user's was connected; replaces USER/DISCONNECT on a
-    paused session, never END_OF_DATA; the other sockets get a `status`), DISCONNECT (the last socket left while
+    paused session, never END_OF_DATA; the other sockets get a `status`; opening the session makes it USER
+    again, with a `status` to every socket), DISCONNECT (the last socket left while
     playing; a lone reconnect keeps it), SERVER_RESTART (boot or clean stop), END_OF_DATA. A step that fails while
     playing pauses with no reason and sends a `status`.
   - **Several sessions per user, one playing** (branch `replay-sessions`, migration ReplaySessionsList; plan

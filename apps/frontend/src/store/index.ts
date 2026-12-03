@@ -9,7 +9,9 @@ import replayReducer from './slices/replay.slice';
 import liveReducer from './slices/live.slice';
 import { baseApi } from './api/base.api';
 
-export const store = configureStore({
+// One store per page load. makeStore is exported for tests that need two independent pages (two browser
+// tabs never share a cache); the app itself only uses `store`.
+export const makeStore = () => configureStore({
   reducer: {
     auth: authReducer,
     market: marketReducer,
@@ -23,6 +25,8 @@ export const store = configureStore({
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware().concat(baseApi.middleware),
 });
+
+export const store = makeStore();
 
 export type RootState = ReturnType<typeof store.getState>;
 export type AppDispatch = typeof store.dispatch;
