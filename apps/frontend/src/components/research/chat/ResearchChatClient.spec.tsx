@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import { store } from '../../../store';
+import { makeStore, store } from '../../../store';
 import { baseApi } from '../../../store/api/base.api';
 import { setCredentials } from '../../../store/slices/auth.slice';
 import { ResearchChatClient } from './ResearchChatClient';
@@ -73,6 +73,23 @@ function mockFetch(handler: Handler) {
 }
 
 const posts = (calls: Call[]) => calls.filter((c) => c.method === 'POST' && c.url.pathname.startsWith('/api/research/chats'));
+
+// A stream whose first event (start) arrives at once and the rest only when `release` resolves: a question
+// still being answered on the server.
+function heldSse(name: string, release: Promise<void>): Response {
+  const body = bytes(name);
+  const firstEnd = body.indexOf('\n\n') + 2;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(body.subarray(0, firstEnd)));
+      void release.then(() => {
+        controller.enqueue(new Uint8Array(body.subarray(firstEnd)));
+        controller.close();
+      });
+    },
+  });
+  return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+}
 
 function setup() {
   render(
@@ -203,5 +220,76 @@ describe('ResearchChatClient', () => {
         `/api/research/chats/${recent.items[0].id}`,
       ]),
     );
+  });
+
+  // One chat open in two places, the same server behind them. The server's chat is the recorded chat.json cut
+  // to how far the follow-up has got; the follow-up is the recorded stream-refusal.sse (its question and answer
+  // are chat.json's 3rd and 4th messages). Each page has its own store: tabs share no cache.
+  function twoPlaces() {
+    const id: string = chat.conversation.id;
+    const [q1, a1, q2, a2] = chat.messages;
+    const server = { saved: [q1, a1] as unknown[] };
+    const asking = [q1, a1, q2, { ...a2, content: '', status: 'streaming', report: null }];
+    let release!: () => void;
+    // the answer is saved, then (in the asking tab) the rest of its stream arrives
+    const answered = new Promise<void>((resolve) => (release = resolve)).then(() => void (server.saved = chat.messages));
+    const { calls } = mockFetch((c) => {
+      if (c.method === 'GET' && c.url.pathname === `/api/research/chats/${id}`) {
+        return new Response(JSON.stringify({ ...chat, messages: server.saved }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (c.method === 'POST' && c.url.pathname === `/api/research/chats/${id}/messages`) {
+        server.saved = asking;
+        return heldSse('stream-refusal.sse', answered);
+      }
+      return undefined;
+    });
+    window.history.replaceState(null, '', `/research?chat=${id}`);
+    const page = () => {
+      const s = makeStore();
+      s.dispatch(setCredentials({ accessToken: 'tok', user: { id: 'u1' } as never }));
+      return within(render(<Provider store={s}><ResearchChatClient /></Provider>).container);
+    };
+    const chatReads = () => calls.filter((c) => c.method === 'GET' && c.url.pathname === `/api/research/chats/${id}`).length;
+    return { q1, q2, a2, server, asking, release, calls, page, chatReads };
+  }
+
+  it('two tabs in one browser: a question asked in the first shows in the second by itself, then its final answer', async () => {
+    const { q1, q2, a2, release, calls, page } = twoPlaces();
+    const [one, two] = [page(), page()];
+    for (const tab of [one, two]) await waitFor(() => expect(tab.getAllByTestId('chat-user-message')).toHaveLength(1));
+
+    // tab 1 asks; tab 2 gets no focus, no visibility change, no reload
+    fireEvent.change(one.getByLabelText('Question'), { target: { value: q2.content } });
+    fireEvent.click(one.getByRole('button', { name: 'Send' }));
+    await one.findByRole('button', { name: 'Stop' });
+    await waitFor(() => expect(two.getAllByTestId('chat-user-message').map((m) => m.textContent)).toEqual([q1.content, q2.content]));
+    expect(two.getByTestId('chat-answer-in-progress').textContent).toContain('in another tab or device');
+
+    // the answer ends in tab 1: tab 2 shows the saved final answer
+    release();
+    await waitFor(() => expect(two.queryByTestId('chat-answer-in-progress')).toBeNull(), { timeout: 5000 });
+    expect(two.getAllByText(a2.content).length).toBeGreaterThan(0);
+    expect(posts(calls)).toHaveLength(1);
+  });
+
+  it.each([
+    ['the window gets focus', () => window.dispatchEvent(new Event('focus'))],
+    ['the tab becomes visible', () => document.dispatchEvent(new Event('visibilitychange'))],
+  ])('a question asked on another device shows when %s, and its answer when it ends', async (_name, toFront) => {
+    const { q1, q2, a2, server, asking, release, page, chatReads } = twoPlaces();
+    jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const here = page();
+    await waitFor(() => expect(here.getAllByTestId('chat-user-message')).toHaveLength(1));
+    const reads = chatReads();
+
+    server.saved = asking; // asked elsewhere: nothing reaches this browser
+    act(() => toFront());
+    await waitFor(() => expect(here.getAllByTestId('chat-user-message').map((m) => m.textContent)).toEqual([q1.content, q2.content]));
+    expect(chatReads()).toBe(reads + 1);
+    expect(here.getByTestId('chat-answer-in-progress').textContent).toContain('in another tab or device');
+
+    release(); // the answer is saved elsewhere; this page polls the streaming row until it is final
+    await waitFor(() => expect(here.queryByTestId('chat-answer-in-progress')).toBeNull(), { timeout: 5000 });
+    expect(here.getAllByText(a2.content).length).toBeGreaterThan(0);
   });
 });

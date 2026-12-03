@@ -5,6 +5,7 @@ import { useAppDispatch } from '../../../store';
 import { baseApi } from '../../../store/api/base.api';
 import { useListSectionsQuery } from '../../../store/api/researchChat.api';
 import { useResearchStream } from '../../../hooks/useResearchStream';
+import { useChatChannel } from '../../../hooks/useChatChannel';
 import { ChatSidebar } from './ChatSidebar';
 import { ChatView } from './ChatView';
 
@@ -37,13 +38,20 @@ export function ResearchChatClient() {
     chatToUrl(id);
   }, []);
 
+  // Another tab of this browser asked in a chat, or its answer ended: read that chat and the lists again
+  const announce = useChatChannel((id) => {
+    dispatch(baseApi.util.invalidateTags(['ResearchChats', { type: 'ResearchChat', id }]));
+  });
+
   const { live, ask, stop, clear, running } = useResearchStream({
     onStarted: (conversation) => {
       open(conversation.id);
       dispatch(baseApi.util.invalidateTags(['ResearchChats']));
+      announce(conversation.id);
     },
     onSettled: (id) => {
       dispatch(baseApi.util.invalidateTags(['ResearchChats', ...(id ? [{ type: 'ResearchChat' as const, id }] : [])]));
+      if (id) announce(id);
     },
   });
 

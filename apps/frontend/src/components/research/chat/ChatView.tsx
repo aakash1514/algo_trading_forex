@@ -11,7 +11,10 @@ import { AssistantMessage, LiveAnswerView, UserBubble } from './ChatMessageView'
 
 // One chat: its saved messages (the server's rows), the answer streaming in this tab, and the composer with
 // Send and Stop. A message the server still marks "streaming" that isn't this tab's (another tab or device,
-// or a refresh while it ran) is polled every 2 s until it is final.
+// or a refresh while it ran) is polled every 2 s until it is final. A question asked in another tab of this
+// browser reaches this one through useChatChannel (ResearchChatClient); one asked on another device doesn't,
+// so the chat is also read again whenever this tab comes back to the front (window focus, or the tab
+// becoming visible). Either way a question still being answered shows as "streaming" and is polled.
 const POLL_MS = 2000;
 
 export function ChatView({
@@ -51,6 +54,18 @@ export function ChatView({
     const t = setInterval(() => void refetch(), POLL_MS);
     return () => clearInterval(t);
   }, [elsewhere, running, refetch]);
+  useEffect(() => {
+    if (!chatId || running) return;
+    const readAgain = () => {
+      if (document.visibilityState === 'visible') void refetch();
+    };
+    window.addEventListener('focus', readAgain);
+    document.addEventListener('visibilitychange', readAgain);
+    return () => {
+      window.removeEventListener('focus', readAgain);
+      document.removeEventListener('visibilitychange', readAgain);
+    };
+  }, [chatId, running, refetch]);
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
   }, [messages.length, liveHere?.text, liveHere?.steps.length]);
