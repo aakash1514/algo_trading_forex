@@ -96,6 +96,59 @@ def test_rounded_values_keep_three_significant_digits() -> None:
     assert ok("Sharpe -0.21.", [c("-0.21", "ratio", RUN)]) != []
 
 
+# --- close prices (highest/lowest/first/last close of get_market_stats) -----------------
+
+# EUR/USD 2022 daily: highest close 1.145465 (bar opening 2022-01-12 22:00 UTC), lowest close 0.9594
+# (2022-09-26 21:00 UTC), first close 1.129775, last close 1.07068; the highest high is 1.149495
+CLOSES_ANSWER = (
+    "EUR/USD's highest daily close in 2022 was 1.14547, on the daily bar opening 2022-01-12 22:00 UTC, and its "
+    "lowest 0.95940, on the bar opening 2022-09-26 21:00 UTC (bar times are the bar's UTC open). The first close "
+    "was 1.12978 and the last 1.07068."
+)
+CLOSES_CLAIMS = [
+    c("1.14547", "price", STATS),
+    c("0.95940", "price", STATS),
+    c("1.12978", "price", STATS),
+    c("1.07068", "price", STATS),
+]
+
+
+def test_the_close_fields_are_in_the_recorded_results() -> None:
+    r = STATS.result
+    assert (r["highest_close_price"], r["highest_close_time_utc"]) == (1.145465, "2022-01-12T22:00:00Z")
+    assert (r["lowest_close_price"], r["lowest_close_time_utc"]) == (0.9594, "2022-09-26T21:00:00Z")
+    assert (r["first_close_price"], r["last_close_price"]) == (1.129775, 1.07068)
+    paths = leaf_paths(r)
+    assert {"highest_close_price", "lowest_close_price", "first_close_price", "last_close_price"} <= paths
+
+
+def test_a_correct_close_answer_passes() -> None:
+    assert ok(CLOSES_ANSWER, CLOSES_CLAIMS) == []
+    gold = GOLD.result
+    answer = f"Gold's lowest daily close in 2020 was {gold['lowest_close_price']:.3f}, on the bar opening 2020-03-18."
+    assert ok(answer, [c(f"{gold['lowest_close_price']:.3f}", "price", GOLD)]) == []
+
+
+def test_a_close_number_in_no_tool_result_fails() -> None:
+    f = ok("The highest close was 1.14548.", [c("1.14548", "price", STATS)])  # last digit altered
+    assert any("matches no price field" in x for x in f)
+    f = ok("The highest close was 1.145465.", [c("1.145465", "price", STATS)])  # the unrounded mid
+    assert any("exactly 5 decimals, rounded half away from zero: 1.14547" in x for x in f)
+    # The close written in the text without a claim for it
+    f = ok("The highest close was 1.14547 and the lowest 0.95940.", [c("1.14547", "price", STATS)])
+    assert any("'0.95940'" in x for x in f)
+
+
+def test_a_close_cited_from_a_call_that_does_not_hold_it_fails() -> None:
+    f = ok("The highest close was 1.14547.", [c("1.14547", "price", GOLD)])
+    assert any("matches no price field" in x for x in f)
+
+
+def test_a_close_bar_date_in_no_tool_result_fails() -> None:
+    f = ok(CLOSES_ANSWER.replace("2022-01-12", "2022-01-13"), CLOSES_CLAIMS)
+    assert any("date 2022-01-13" in x for x in f)
+
+
 # --- altered, missing, wrong unit, wrong sign --------------------------------------------
 
 
