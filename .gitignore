@@ -88,3 +88,6 @@ infra/.env*
 .terraform.tfstate.lock.info
 crash.log
 crash.*.log
+
+# Personal interview notes (not part of the project)
+interview-prep/
