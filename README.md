@@ -3,12 +3,13 @@
 ForexEdge is an algorithmic forex trading platform built as an Nx monorepo: NestJS microservices over Kafka, a
 Next.js trading terminal, a backtester and a bar-by-bar replay on 13 years of real minute data (both reproduced
 to the cent by independent checks), a walk-forward LSTM evaluation that reports its weak result honestly, and a
-research agent whose every number is checked by a deterministic verifier. It runs on AWS behind Caddy, built
-with Terraform and deployed by GitHub Actions with automatic rollback.
+research agent whose every number is checked by a deterministic verifier. It ran on AWS behind Caddy, built
+with Terraform and deployed by GitHub Actions with automatic rollback (decommissioned in December 2026; the
+Terraform and deploy tooling stay in the repo, `docs/DEPLOY.md` section 11).
 
 [![ForexEdge demo video](https://img.youtube.com/vi/Q_-vPWzzyYE/maxresdefault.jpg)](https://youtu.be/Q_-vPWzzyYE)
 
-Live: https://forexedge.tech (demo login on request via LinkedIn: https://www.linkedin.com/in/aakash-devkar)
+The live demo is not hosted right now. Watch the demo video above: https://youtu.be/Q_-vPWzzyYE
 
 ![Bar replay of EUR/USD with closed trades](docs/screenshots/replay-trades.png)
 
@@ -355,7 +356,7 @@ The default test suites never call an LLM: agent tests replay recorded real tran
 | 5b. Research page in the frontend | Done (manual browser check pending) |
 | 6a. Price safety (price age/source checks, no feed by default, SIMULATED/STALE states) and an official events calendar | Done |
 | 6b. Historical bar replay: replay-service and the Replay page | Done |
-| 7. AWS deployment (Terraform, EC2, ECR, S3) and CI/CD, live at https://forexedge.tech | Done |
+| 7. AWS deployment (Terraform, EC2, ECR, S3) and CI/CD | Done; ran at https://forexedge.tech until it was decommissioned (December 2026) |
 | 8. Portfolio polish (demo access, README, demo video) | In progress |
 
 There is no licensed live price feed. The feed is set by `MARKET_FEED=none|mock`: `none` is the default (no

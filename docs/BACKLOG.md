@@ -91,6 +91,9 @@ replay-service takes a `reauth`), and `/health/live` + `/health/ready` on every 
 25. **Deploy can fail when the t3 host is low on CPU credits** (e.g. after a pause): Kafka's 15 s health check
     timed out during compose up (2026-12-02). Give infra health checks a start_period and more retries, and/or
     switch cpu_credits to unlimited around deploys.
+27. **The pre-deploy dump misses `research_chat`.** deploy.sh's pre-deploy dump covers only the public schema;
+    research_chat (chat history + checkpoints) was never backed up. Include it before any rebuild (and in
+    restore-test.sh's comparison). It was lost with the AWS decommission (2026-12-05, `docs/DEPLOY.md` section 11).
 
 ## Research chat (branch research-chat)
 
