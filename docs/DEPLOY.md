@@ -1,5 +1,8 @@
 # Deploying ForexEdge
 
+> **Not deployed now.** The AWS deployment was decommissioned on 2026-12-05 (section 11). Everything below still
+> describes how to build it again.
+
 One host runs everything with Docker Compose: the nine apps, TimescaleDB, Redis, Kafka and Caddy in front
 (HTTPS, one origin). Target: an EC2 t3.medium (2 vCPU, 4 GB RAM + 4 GB swap, x86_64, Ubuntu 24.04) in
 ap-south-1, images in ECR, backtest results in S3 with the instance's IAM role. No setting is in the code
@@ -429,6 +432,8 @@ month, in a Session Manager shell (`sudo -i`):
    dump"; run it after the next deploy. Section 10.4.
 
 ### 7.7 Destroy (at exit)
+
+Carried out on 2026-12-05, with changes: section 11 says what was actually run.
 
 ```sh
 cd infra/terraform
@@ -925,3 +930,70 @@ Usage shows what is used). Per merge into `main`: the ten build jobs (billed sep
 minute) plus the deploy job; per pull request push: the `ci` job. Not measured yet: after the first merge,
 read each job's time on the run's page (or `gh run view <id> --json jobs --jq '.jobs[] | [.name, .startedAt,
 .completedAt]'`) and write the figures here. A docs-only merge costs nothing.
+
+## 11. Decommissioned 2026-12
+
+On 2026-12-05 every ForexEdge resource was deleted from the AWS account (805496480789, ap-south-1), which is
+shared with other projects: only ForexEdge resources were touched, each by exact name or id. Plan and log:
+`docs/plans/aws-decommission.md`.
+
+### 11.1 What was deleted
+
+- **`terraform destroy`** (from a reviewed, saved plan: 67 resources): the instance `i-07bf201695a09a268` and its
+  root volume (the database), the Elastic IP (43.204.152.125) and its association, the VPC (10.20.0.0/16) with its
+  internet gateway, subnet, route table, default and `forexedge-web` security groups and rules, the IAM roles
+  `forexedge-ec2`, `forexedge-dlm`, `forexedge-github-deploy` with their policies and the instance profile, the
+  ten `forexedge/*` ECR repositories and lifecycle policies, the buckets `forexedge-results-…` and
+  `forexedge-backups-…` with their settings, the DLM policy, the SNS topic `forexedge-alerts` and its
+  subscription, and the five `forexedge-*` alarms.
+- **Before the destroy, with the CLI:** termination protection off
+  (`aws ec2 modify-instance-attribute --no-disable-api-termination`; a targeted apply would have re-created an
+  account-wide resource through the instance's `depends_on`), the two buckets emptied (every version and delete
+  marker), the ECR images deleted (82).
+- **After it:** the seven DLM snapshots of the root volume (tag `forexedge:dlm=daily`, by id) and the state bucket
+  `forexedge-tfstate-…` (every version), deleted by the owner.
+- **GitHub:** `deploy.yml` and `build-images.yml` disabled (`gh workflow disable`), the repository variables
+  `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `AWS_INSTANCE_ID`, `AWS_BACKUPS_BUCKET` deleted. `ci.yml` still runs
+  (`infra:check` is offline).
+- **DNS:** the A records for `forexedge.tech` and `www` removed at the registrar by the owner (a released Elastic
+  IP can go to another AWS customer).
+
+### 11.2 What was kept
+
+- **Account-wide settings, left ON:** EBS encryption by default and the S3 account public access block. They were
+  taken out of the state first (`terraform state rm aws_ebs_encryption_by_default.this
+  aws_s3_account_public_access_block.this`), so the destroy didn't turn them off. No Terraform state owns them now.
+- **GitHub's OIDC provider:** shared with other projects and only read by this stack (a data source).
+- **By AWS, no charge:** the `CWAgent` metrics (15 months), SSM command history.
+- **The code:** `infra/terraform`, `infra/vm`, the workflows and this runbook, unchanged.
+
+### 11.3 The final backup
+
+On the owner's laptop, not in git (`data/` is ignored): `data/backups/aws-final-2026-12/`
+
+- `predeploy/`: the six pre-deploy dumps that existed (2026-12-02 08:12 to 2026-12-03 19:30 UTC). The final one
+  is `20261203T193001Z-d05dbfad92f7febdd56ab982eae3a33f43182e53.sql.gz` (16,581 bytes); it was restored into an
+  empty scratch database on the local TimescaleDB and its 13 tables matched the dump row for row (1,264 rows,
+  newest migration `ResearchChat1793500000000`), then the scratch database was dropped.
+- `results/`: the three backtest `results.json` files from the results bucket.
+- `SHA256SUMS`: the hash of every file (`cd data/backups/aws-final-2026-12 && sha256sum -c SHA256SUMS`).
+
+The dumps hold user data (emails, password hashes): never commit or share them. **Not backed up:** anything
+written after 2026-12-03 19:30 UTC (the host ran until 2026-12-05 07:27), and the whole `research_chat` schema
+(chat history and checkpoints), which the pre-deploy dump never covered (BACKLOG 27).
+
+### 11.4 Rebuilding
+
+1. Fix BACKLOG 27 first (the dump must include `research_chat`).
+2. State bucket (7.1), then `terraform init -reconfigure -backend-config="bucket=<state bucket>"`.
+3. `terraform.tfvars`: `enable_termination_protection = true`, `instance_state = "running"`.
+4. `terraform plan`: 69 to add. The two account-wide resources show as created: their create calls only enable
+   settings that are already on, and the stack owns them again (7.7: a later destroy turns them off unless they
+   are taken out of the state first). `terraform apply`, then 7.3 and 7.4.
+5. Repository variables (8.1, the new instance id), `gh workflow enable deploy.yml` and
+   `gh workflow enable build-images.yml`.
+6. First deploy, section 8 (images, stage and fetch, settings, secrets, bootstrap, the history, up), with the
+   new Elastic IP's A records at the registrar before Caddy asks Let's Encrypt.
+7. Data: copy the final dump to the host and restore it with 10.4 (full undo) under a release whose newest
+   migration is `ResearchChat1793500000000` (as the dump's `migrations` table); a later release migrates it
+   forward on its next deploy.

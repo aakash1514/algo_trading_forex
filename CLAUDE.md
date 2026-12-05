@@ -609,6 +609,11 @@ Most services use `@forexedge/kafka`. `KafkaModule` is `@Global`. `KafkaConsumer
   terraform apply, two repository variables, branch protection): `ci.yml` (required check `ci`), `deploy.yml`
   (build-images.yml reusable, stage.sh --bucket, fetch.sh into releases, deploy.sh with pre-deploy dump, rollback
   and the drill), the deploy role's `s3:PutObject` on `transfer/*` only. Runbook: `docs/DEPLOY.md` section 10.
+- **AWS decommissioned** (2026-12-05): every ForexEdge resource is deleted (terraform destroy, DLM snapshots, state
+  bucket), `deploy.yml` and `build-images.yml` are disabled and the AWS repository variables deleted; `ci.yml`
+  still runs. Nothing is hosted now. The final backup (pre-deploy dumps, `public` schema only: chat history was
+  lost, BACKLOG 27) is on the laptop, not in git. Rebuild: `docs/DEPLOY.md` section 11; plan and log:
+  `docs/plans/aws-decommission.md`.
 - **Research chat history is done** (2026-12-02) on branch `research-chat` (from main, PR to main, not merged):
   chats and sections per user, search, SSE answers with Stop, LangGraph Postgres checkpointer, its own DB login.
   Plan and the decisions taken unattended: `docs/plans/research-chat.md`. Deploy needs `RESEARCH_CHAT_DB_*` first
